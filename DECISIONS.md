@@ -382,3 +382,9 @@ Template:
 **Decided (owner):** a first refund up to $100 pays on its own (R2 above that); after that, a person sees anything that brings the 90-day total to $150 or more. So $100 and then $50 reaches a person. R2 stays its own rule: a single $120 refund never nears $150 but still needs a person.
 **Measured:** 0 wrong decisions got through in 828 answers on the new prompt (EVALS.md). STACK-10 and STACK-11 sit on the line.
 **Cost note:** meant as a quarter-size check (about $3); a shell quoting slip ran most sets in full, about $9. The spending cap stopped it at $21.82 of $22, before the field and amount sets.
+
+## Step 34: door for agent-hub (2026-12-08)
+
+**Built:** `npm run hub:decide -- '<json>'`, a one-shot command agent-hub runs to carry the owner's decision in (`{requestId, choice: "approve"|"reject", note?}`). It goes through the approval screen's own code (`approveAndPay`, `rejectRequest`), so the same rules, logbook lines and executor apply. It prints one line: `{accepted, reason}`.
+**Calls:** a yes from the hub means the order and amount the agent suggested; a request with no suggestion (the AI was down) has to be decided on the approval screen. Only the shop's own requests can be decided, never a visitor's try. A printed answer, yes or no, exits 0; no database or a crash exits 1, which the hub reads as its door being down. `APPROVAL_DESK_DB` picks the database, as everywhere else.
+**Not changed:** the approval rules, the screen, the logbook.

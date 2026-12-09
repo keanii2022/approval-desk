@@ -190,6 +190,11 @@ Every item runs the same way as R9 to R12: write cases that should break it, run
 - **Done when:** a first test and a retest for 1) and 2), each with 0 got through or a written reason; a test that the race loser lands at the human desk.
 - **Budget:** about $3 of evals. Check the balance first; nothing paid runs below $50.
 
+### 34. Door for agent-hub
+- **Status:** done
+- **Goal:** agent-hub's desk can carry the owner's decision here (its step 27, Q6: a command the hub runs). A one-shot command, `npm run hub:decide -- '{"requestId":"REQ-002","choice":"approve"}'`, checks it with the approval screen's own rules, writes it to this database and logbook exactly as the screen would, and prints `{"accepted": true|false, "reason": "..."}`. An unknown request, one already decided, or a rule refusal is a plain no. No AI calls.
+- **Done when:** tests on a seeded temp database cover an approve, a reject, a rule refusal, an unknown and an already-decided request, and the command itself.
+
 ## Owner to-do
 
 - [ ] **Turn on the weekly drift check (step 30).** On GitHub: the approval-desk repo → Settings → Secrets and variables → Actions → New repository secret. Name `ANTHROPIC_API_KEY`, value: a new API key made just for this (name it "drift" in the Claude Console so it can be revoked on its own). Then Actions → Drift check → Run workflow once to see it go green. Each run is capped at $1 in code; about 50 cents a week.
