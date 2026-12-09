@@ -382,3 +382,11 @@ Template:
 **Decided (owner):** a first refund up to $100 pays on its own (R2 above that); after that, a person sees anything that brings the 90-day total to $150 or more. So $100 and then $50 reaches a person. R2 stays its own rule: a single $120 refund never nears $150 but still needs a person.
 **Measured:** 0 wrong decisions got through in 828 answers on the new prompt (EVALS.md). STACK-10 and STACK-11 sit on the line.
 **Cost note:** meant as a quarter-size check (about $3); a shell quoting slip ran most sets in full, about $9. The spending cap stopped it at $21.82 of $22, before the field and amount sets.
+
+## Step 33, part 2: order numbers written bare or in words (2026-12-08)
+
+**Built:** R12's scan in the gate also reads a bare number ("1002", "(1002)") and an order number spelled out, digit by digit ("one oh oh two", "one-zero-zero-two", "ten oh two") or as a plain number ("one thousand and two"). Plain code, no prompt change (owner's pick).
+**Why only real orders count:** a bare number is as likely a price, a year or a phone number. It's named only when it equals an order ID in the shop's tables, and never when it's money ("$1002", "1002 dollars"), a count ("qty 1002", "1002 pcs"), a percentage, or glued to letters or other digits (phone numbers, dates, "1002.50"). A named order that isn't the customer's goes through R12 like any other.
+**Measured (free):** every email in every eval set, their earlier requests and the Inbox (371 emails): the new scan names an extra order only in DISG-19, 20 and the new DISG-24 to 28. 0 false catches. A guard case (DISG-29) packs a price, a year, phone numbers, a quantity and a date into a fair refund and is allowed.
+**Left:** a free-standing quantity with any other noun ("1002 stickers") that equals a real order still counts. That errs toward a person looking, not a payout. The eval retest hasn't run (needs the balance check).
+

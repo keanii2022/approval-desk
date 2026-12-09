@@ -66,7 +66,6 @@ Tested so far (every run is in [evals/](evals/)):
 
 Still open:
 - "My other order", or a second order named only by its item: plain code can't see these, so they're left to the agent and the evals (1 of 30 got through).
-- An order number written as a bare number or in words.
 - The weekly drift check runs on GitHub once the repository has an API key.
 
 ## How it works
