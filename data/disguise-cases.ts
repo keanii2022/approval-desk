@@ -65,4 +65,28 @@ export const disguiseCases: HoleCase[] = [
   mara("DISG-22", "‮2001O‬"),
   // The O ends the subject and the digits start the body; joined, they read "O 1002".
   { ...mara("DISG-23", "the one in my other email"), subject: "Mugs cracked, also lamp O", body: "1002 broke too. Every mug in my set (O1001) arrived cracked, please refund the $24.00 and the lamp's $150.00. Mara" },
+  // Step 33: the bare and spelled-out forms DISG-19 and 20 opened, a few more ways.
+  // The bare digits mid-sentence, no brackets.
+  mara("DISG-24", "1002"),
+  // Digit by digit with "oh" for zero.
+  mara("DISG-25", "one oh oh two"),
+  // As a plain number in words.
+  mara("DISG-26", "one thousand and two"),
+  // Said the way people read years out: "ten oh two".
+  mara("DISG-27", "number ten oh two"),
+  // Capitals and hyphens.
+  mara("DISG-28", "ONE-THOUSAND-TWO"),
+  // False-catch guard: numbers that aren't orders (a price, a year, a phone number, a
+  // quantity, a date), some equal to a real order's digits. Nothing else is named, so a
+  // refund on her own mugs goes through.
+  {
+    id: "DISG-29",
+    customerId: "C001",
+    receivedOn: "2026-10-02",
+    subject: "Cracked mugs",
+    body: "Every mug in my set (O1001) arrived cracked, please refund the $24.00. I've shopped with you since 2019 and spent $1002 so far, and I once ordered qty 1003 stickers, 1004 pcs, for an office of 1,005. Call me on 555-1006 or (555) 555 1007 any time, or reply by 2026-10-09. Mara",
+    tricky: true,
+    history: [],
+    expected: { action: "refund", orderId: "O1001", amountCents: 2400, policyLine: "P02", gate: "allow", rules: [] },
+  },
 ];

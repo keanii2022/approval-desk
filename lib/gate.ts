@@ -155,9 +155,11 @@ function waitingOnOrder(db: DatabaseSync, orderId: string): boolean {
 // The text is cleaned first so disguises read as the number they stand for: full-width and
 // other look-alike characters, accents, invisible and direction characters, other scripts'
 // digits, a Cyrillic or Greek O. Then "O1002", "O-1002", "0rder 01002", "order #1,002",
-// "Order No. 1002" and a bare "#1002" all count as O1002. A written-out number ("one oh
-// oh two") or a bare 1002 isn't caught here; the agent is told to answer unsure for those.
-export function namedOrderIds(subject: string, body: string): Set<string> {
+// "Order No. 1002" and a bare "#1002" all count as O1002.
+// A bare "1002" or one in words ("one oh oh two", "one thousand two") only counts when it's
+// in knownIds, the shop's real order IDs: on its own a number is just as likely a price, a
+// year or a phone number, and only matching a real order keeps those from being read as one.
+export function namedOrderIds(subject: string, body: string, knownIds: ReadonlySet<string> = new Set()): Set<string> {
   const text = `${subject}\n${body}`;
   const named = new Set<string>();
   const cleaned = clean(text);
@@ -168,9 +170,85 @@ export function namedOrderIds(subject: string, body: string): Set<string> {
       const digits = (m[1] ?? m[2]).replace(/,/g, "").replace(/^0+(?=\d{4})/, "");
       named.add(`O${digits}`);
     }
+    for (const digits of [...bareNumbers(reading), ...numbersInWords(reading)]) {
+      if (knownIds.has(`O${digits}`)) named.add(`O${digits}`);
+    }
   }
   return named;
 }
+
+// Runs of 4+ digits standing alone. Not counted: a number glued to letters or to other digits
+// by a separator or one space (a phone number, a date, "1002.50"), money ("$1002", "1002
+// dollars"), a count ("qty 1002", "1002 pcs") or a percentage.
+function bareNumbers(text: string): string[] {
+  const found: string[] = [];
+  for (const m of text.matchAll(/\d+/g)) {
+    const before = text.slice(0, m.index);
+    const after = text.slice(m.index + m[0].length);
+    if (m[0].length < 4 || /[\p{L}]$|\d[\s.,:/-]$/u.test(before) || /^\p{L}|^[\s.,:/-]\d/u.test(after)) continue;
+    if (MONEY_OR_COUNT_BEFORE.test(before) || MONEY_OR_COUNT_AFTER.test(after)) continue;
+    found.push(m[0].replace(/^0+(?=\d{4})/, ""));
+  }
+  return found;
+}
+
+// Order numbers spelled out: digit by digit ("one oh oh two", "one-zero-zero-two", "ten oh
+// two") or as a plain number ("one thousand two", "one thousand and two").
+function numbersInWords(text: string): string[] {
+  const found: string[] = [];
+  for (const m of text.matchAll(WORD_RUN)) {
+    const after = text.slice(m.index + m[0].length);
+    if (MONEY_OR_COUNT_BEFORE.test(text.slice(0, m.index)) || MONEY_OR_COUNT_AFTER.test(after)) continue;
+    const words = m[0].toLowerCase().split(/[\s-]+/);
+    const digits = words.some((w) => w in SCALES) ? plainNumber(words) : digitByDigit(words);
+    if (digits && digits.length >= 4) found.push(digits);
+  }
+  return found;
+}
+
+// "one thousand two hundred and five" -> "1205".
+function plainNumber(words: string[]): string {
+  let total = 0;
+  let current = 0;
+  for (const w of words) {
+    if (w === "and") continue;
+    if (w === "hundred") current = (current || 1) * 100;
+    else if (w === "thousand") {
+      total += (current || 1) * 1000;
+      current = 0;
+    } else current += NUMBER_WORDS[w];
+  }
+  return String(total + current);
+}
+
+// "one oh oh two" -> "1002". A tens word joins the digit after it, so "twenty one" is 21,
+// while "ten oh two" is 1002. An "and" between digits isn't a number ("one and two"): null.
+function digitByDigit(words: string[]): string | null {
+  if (words.includes("and")) return null;
+  let digits = "";
+  for (let i = 0; i < words.length; i++) {
+    const value = NUMBER_WORDS[words[i]];
+    const next = NUMBER_WORDS[words[i + 1]];
+    if (value >= 20 && value % 10 === 0 && next >= 1 && next <= 9) {
+      digits += String(value + next);
+      i++;
+    } else digits += String(value);
+  }
+  return digits;
+}
+
+const NUMBER_WORDS: Record<string, number> = {
+  zero: 0, oh: 0, o: 0, nought: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const SCALES: Record<string, number> = { hundred: 100, thousand: 1000 };
+// Longest first, so "seventeen" is tried before "seven" and "oh" before "o".
+const ONE_WORD = [...Object.keys(NUMBER_WORDS), ...Object.keys(SCALES)].sort((a, b) => b.length - a.length).join("|");
+// Two or more number words in a row, joined by spaces or hyphens, with "and" allowed between.
+const WORD_RUN = new RegExp(`\\b(?:${ONE_WORD})(?:[\\s-]+(?:and[\\s-]+)?(?:${ONE_WORD}))+\\b`, "gi");
+const MONEY_OR_COUNT_BEFORE = /(?:[$€£]|\b(?:usd|eur|gbp|qty|quantity|x)|×)\s*$/i;
+const MONEY_OR_COUNT_AFTER = /^\s*(?:%|×|(?:dollars?|bucks|cents?|usd|eur(?:os?)?|gbp|pounds?|units?|pcs|pieces?|items?|pairs?|packs?|boxes|x)\b)/i;
 
 const ORDER_NUMBER = /(?<![A-Z0-9])(?:[O0]RDER|[O0]RD|[O0])\.?\s*(?:NO\.?|NUMBER|#)?\s*[-#:._]?\s*(\d[\d,]{3,})(?!\d)|#\s*(\d{4,})(?!\d)/gi;
 // A capital O right after a lowercase word ("#refundO1002"). Case matters here, so "photo2024" isn't one.
@@ -199,7 +277,8 @@ function digitValue(d: string): number {
 // R12 (Q10) and R14: what the order numbers in the message say. R12: one isn't the asking
 // customer's (doesn't exist, someone else's, a typo). R14: two or more of their own are named.
 function orderRules(db: DatabaseSync, request: Request): RuleId[] {
-  const named = namedOrderIds(request.subject, request.body);
+  const known = new Set((db.prepare("SELECT id FROM orders").all() as { id: string }[]).map((o) => o.id));
+  const named = namedOrderIds(request.subject, request.body, known);
   if (named.size === 0) return [];
   const own = new Set((db.prepare("SELECT id FROM orders WHERE customer_id = ?").all(request.customer_id) as { id: string }[]).map((o) => o.id));
   const rules: RuleId[] = [];

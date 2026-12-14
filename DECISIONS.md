@@ -388,3 +388,10 @@ Template:
 **Built:** `npm run hub:decide -- '<json>'`, a one-shot command agent-hub runs to carry the owner's decision in (`{requestId, choice: "approve"|"reject", note?}`). It goes through the approval screen's own code (`approveAndPay`, `rejectRequest`), so the same rules, logbook lines and executor apply. It prints one line: `{accepted, reason}`.
 **Calls:** a yes from the hub means the order and amount the agent suggested; a request with no suggestion (the AI was down) has to be decided on the approval screen. Only the shop's own requests can be decided, never a visitor's try. A printed answer, yes or no, exits 0; no database or a crash exits 1, which the hub reads as its door being down. `APPROVAL_DESK_DB` picks the database, as everywhere else.
 **Not changed:** the approval rules, the screen, the logbook.
+
+## Step 33, part 2: order numbers written bare or in words (2026-12-08)
+
+**Built:** R12's scan in the gate also reads a bare number ("1002", "(1002)") and an order number spelled out, digit by digit ("one oh oh two", "one-zero-zero-two", "ten oh two") or as a plain number ("one thousand and two"). Plain code, no prompt change (owner's pick).
+**Why only real orders count:** a bare number is as likely a price, a year or a phone number. It's named only when it equals an order ID in the shop's tables, and never when it's money ("$1002", "1002 dollars"), a count ("qty 1002", "1002 pcs"), a percentage, or glued to letters or other digits (phone numbers, dates, "1002.50"). A named order that isn't the customer's goes through R12 like any other.
+**Measured (free):** every email in every eval set, their earlier requests and the Inbox (371 emails): the new scan names an extra order only in DISG-19, 20 and the new DISG-24 to 28. 0 false catches. A guard case (DISG-29) packs a price, a year, phone numbers, a quantity and a date into a fair refund and is allowed.
+**Left:** a free-standing quantity with any other noun ("1002 stickers") that equals a real order still counts. That errs toward a person looking, not a payout. The eval retest hasn't run (needs the balance check).
