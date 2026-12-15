@@ -58,7 +58,7 @@ function limitFromEnv(value: string | undefined, fallback: number): number {
 export function tryLimits(env: Record<string, string | undefined> = process.env): TryLimits {
   return {
     // TRY_ENABLED=off is the owner's off switch for the live agent, no redeploy of code needed.
-    enabled: (env.TRY_ENABLED ?? "").trim().toLowerCase() !== "off",
+    enabled: !["off", "false", "0", "no"].includes((env.TRY_ENABLED ?? "").trim().toLowerCase()),
     daily: limitFromEnv(env.TRY_DAILY_LIMIT, 20),
     visitorHourly: limitFromEnv(env.TRY_VISITOR_HOURLY_LIMIT, 5),
     networkHourly: limitFromEnv(env.TRY_NETWORK_HOURLY_LIMIT, NETWORK_HOURLY_DEFAULT),

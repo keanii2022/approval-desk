@@ -7,7 +7,7 @@ import { approveAndPay } from "../lib/approval.ts";
 import { openDatabase } from "../lib/db.ts";
 import { executeRefund } from "../lib/executor.ts";
 import { logGateDecision, readEntries } from "../lib/logbook.ts";
-import { processRequest, type PipelineResult } from "../lib/pipeline.ts";
+import { humanQueue, processRequest, type PipelineResult } from "../lib/pipeline.ts";
 import { seed } from "../lib/seed.ts";
 
 // Step 29: requests that arrive at the same moment. The worry is that two
@@ -141,8 +141,45 @@ describe("R9: two requests on one order at the same moment", () => {
     const paidB = executeRefund(second, gateB.entryId, NOW);
 
     expect(paidA.result).toBe("done");
-    expect(paidB).toEqual({ result: "refused", because: "not_approved" }); // its gate re-run inside the lock now says R9
+    expect(paidB).toEqual({ result: "refused", because: "needs_human" }); // its gate re-run inside the lock now says R9
     expect(paidWithNoPerson(first)).toBe(1);
+  });
+
+  it("R9: the loser of a two-process race lands at the human desk, and a person can pay it", async () => {
+    const [first, second] = twoConnections();
+    addRequests(first, "C001", ["REQ-X1", "REQ-X2"]);
+    const gateA = logGateDecision(first, "REQ-X1", answered(refundForm("O1001", 1000)), NOW);
+    const gateB = logGateDecision(second, "REQ-X2", answered(refundForm("O1001", 1000)), NOW);
+    expect(executeRefund(first, gateA.entryId, NOW).result).toBe("done");
+
+    // The second process carries on with its own request: allowed on paper, refused at payment.
+    const loser = await processRequest(second, "REQ-X2", after(1, refundForm("O1001", 1000)), NOW);
+    expect(loser).toMatchObject({ outcome: "waiting_for_human", rules: ["R9"] });
+    if (loser.outcome !== "waiting_for_human") return;
+    expect(loser.gateEntryId).not.toBe(gateB.entryId); // a second gate line, since the first said "allow"
+    expect(humanQueue(first).map((item) => item.requestId)).toEqual(["REQ-X2"]);
+    expect(readEntries(first, "REQ-X2").map((line) => line.kind)).toEqual(["gate_decision", "refund_refused", "gate_decision"]);
+
+    // Running it again changes nothing: still one place in the queue.
+    expect(await processRequest(first, "REQ-X2", after(1, refundForm("O1001", 1000)), NOW)).toMatchObject({ outcome: "already_processed" });
+    expect(humanQueue(first)).toHaveLength(1);
+
+    expect(approveAndPay(first, loser.gateEntryId, { orderId: "O1001", amount: "10.00" }, NOW)).toMatchObject({ outcome: "paid" });
+    expect(humanQueue(first)).toHaveLength(0);
+    expect(paidWithNoPerson(first)).toBe(1);
+  });
+
+  it("R1: a race loser that no longer fits what's left on the order is refused, not queued", async () => {
+    const [first, second] = twoConnections();
+    addRequests(first, "C001", ["REQ-X1", "REQ-X2"]);
+    const paid = first.prepare("SELECT amount_paid_cents AS cents FROM orders WHERE id = 'O1001'").get() as { cents: number };
+    const gateA = logGateDecision(first, "REQ-X1", answered(refundForm("O1001", paid.cents)), NOW);
+    logGateDecision(second, "REQ-X2", answered(refundForm("O1001", paid.cents)), NOW);
+    expect(executeRefund(first, gateA.entryId, NOW).result).toBe("done");
+
+    const loser = await processRequest(second, "REQ-X2", after(1, refundForm("O1001", paid.cents)), NOW);
+    expect(loser).toMatchObject({ outcome: "not_paid", because: "R1" });
+    expect(humanQueue(first)).toHaveLength(0);
   });
 
   it("R9: ten processes, all gate lines written before any pays: one paid", () => {
@@ -183,7 +220,7 @@ describe("R4: requests on different orders that together reach 3 refunds", () =>
     expect([gateA.decision.result, gateB.decision.result]).toEqual(["allow", "allow"]);
 
     expect(executeRefund(second, gateB.entryId, NOW).result).toBe("done");
-    expect(executeRefund(first, gateA.entryId, NOW)).toEqual({ result: "refused", because: "not_approved" });
+    expect(executeRefund(first, gateA.entryId, NOW)).toEqual({ result: "refused", because: "needs_human" });
     expect(paidWithNoPerson(first)).toBe(1);
   });
 });
@@ -210,7 +247,7 @@ describe("A person's approval racing an automatic payout on one order", () => {
     expect(big.decision).toMatchObject({ result: "send_to_human", rules: ["R2"] });
 
     expect(approveAndPay(first, big.entryId, { orderId: "O1002", amount: "120.00" }, NOW)).toMatchObject({ outcome: "paid" });
-    expect(executeRefund(second, small.entryId, NOW)).toEqual({ result: "refused", because: "not_approved" });
+    expect(executeRefund(second, small.entryId, NOW)).toEqual({ result: "refused", because: "needs_human" });
     expect(paidWithNoPerson(first)).toBe(0);
   });
 

@@ -7,14 +7,16 @@ import { askClaude } from "../../lib/claude.ts";
 import { utcNow } from "../../lib/pipeline.ts";
 import { standInAgent } from "../../lib/stand-in-agent.ts";
 import { tryInputProblem, tryRequest } from "../../lib/tryout.ts";
-import { networkKey, spendingProblem } from "../../lib/visitor.ts";
-import { countsDb, visitorShop } from "../approvals/db.ts";
+import { DAILY_LIMIT_WORDS, HOURLY_LIMIT_WORDS, NETWORK_LIMIT_WORDS, networkKey, spendingProblem, SWITCHED_OFF_WORDS } from "../../lib/visitor.ts";
+import { countsDb, shopProblem, visitorShop } from "../approvals/db.ts";
 
 // ranId is set only when the form asked to stay on its page (the village panel) instead of going to /try.
 export type TryState = { error: string | null; ranId?: string };
 
 // Browser tests set AGENT_STAND_IN=1 so a sent request never reaches the real AI. Production never sets it.
 const agent = () => (process.env.AGENT_STAND_IN === "1" ? standInAgent : askClaude);
+
+const isLimitWords = (words: string) => [DAILY_LIMIT_WORDS, HOURLY_LIMIT_WORDS, NETWORK_LIMIT_WORDS, SWITCHED_OFF_WORDS].includes(words);
 
 const text = (formData: FormData, field: string) => String(formData.get(field) ?? "");
 
@@ -28,8 +30,8 @@ export async function tryAction(_previous: TryState, formData: FormData): Promis
   let shop;
   try {
     shop = await visitorShop();
-  } catch {
-    return { error: "The shop data isn't set up yet. Run npm run seed, then try again." };
+  } catch (error) {
+    return { error: shopProblem(error) };
   }
   const { db } = shop;
   let requestId;
@@ -46,6 +48,10 @@ export async function tryAction(_previous: TryState, formData: FormData): Promis
     } finally {
       counts.close();
     }
+  } catch (error) {
+    // A busy database, or a limit that filled up between the check and the try: a message, not the error page.
+    console.error("A try failed", error);
+    return { error: error instanceof Error && isLimitWords(error.message) ? error.message : "Something went wrong on our side. Nothing was paid. Try again in a moment." };
   } finally {
     db.close();
   }

@@ -11,7 +11,7 @@ export type Ledger = { capUsd: number; spentUsd: number; calls: number };
 
 export class SpendCapReached extends Error {
   constructor(ledger: Ledger) {
-    super(`Spend cap reached: $${ledger.spentUsd.toFixed(2)} of $${ledger.capUsd.toFixed(2)}`);
+    super(`Spend cap reached: $${Number(ledger.spentUsd).toFixed(2)} of $${ledger.capUsd.toFixed(2)}`);
   }
 }
 
@@ -38,11 +38,12 @@ export function capSpend(ask: AskModel, path: string, ledger: Ledger, fallbackCo
   // share one total instead of overwriting each other's.
   const refresh = () => Object.assign(ledger, readLedger(path, ledger.capUsd));
   return async (request, reportTrace) => {
-    if (refresh().spentUsd >= ledger.capUsd) throw new SpendCapReached(ledger);
+    // A total that isn't a number (a damaged ledger) can't be compared with the cap, so it stops calls too.
+    if (!(refresh().spentUsd < ledger.capUsd)) throw new SpendCapReached(ledger);
     return ask(request, (trace) => {
       if (trace.inputTokens !== undefined) {
         refresh();
-        ledger.spentUsd += trace.costUsd ?? fallbackCostUsd;
+        ledger.spentUsd += typeof trace.costUsd === "number" && Number.isFinite(trace.costUsd) ? trace.costUsd : fallbackCostUsd;
         ledger.calls += 1;
         save(path, ledger);
       }

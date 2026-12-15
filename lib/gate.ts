@@ -129,7 +129,7 @@ export function refundedCents(db: DatabaseSync, orderId: string): number {
   return rows.reduce((sum, r) => sum + (r.amount_cents as number), 0);
 }
 
-const isCents = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+export const isCents = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 // R9 (Q7): another request on this order is already waiting for a person.
 function hasRefund(db: DatabaseSync, orderId: string): boolean {
@@ -154,9 +154,11 @@ function waitingOnOrder(db: DatabaseSync, orderId: string): boolean {
 // The order numbers a message names, as shop IDs (O plus digits). Plain text matching, no AI.
 // The text is cleaned first so disguises read as the number they stand for: full-width and
 // other look-alike characters, accents, invisible and direction characters, other scripts'
-// digits, a Cyrillic or Greek O. Then "O1002", "O-1002", "0rder 01002", "order #1,002",
-// "Order No. 1002" and a bare "#1002" all count as O1002. A written-out number ("one oh
-// oh two") or a bare 1002 isn't caught here; the agent is told to answer unsure for those.
+// digits, an O from another alphabet, any kind of dash, blank filler characters. Then "O1002",
+// "O-1002", "O/1002", "0rder 01002", "order #1,002", "Order No. 1002", "order ID 1002", "№1002"
+// and a bare "#1002" all count as O1002. A written-out number ("one oh oh two"), a bare 1002,
+// letters standing in for digits ("O1OO2") or digits split up ("O1 002") aren't caught here;
+// the agent is told to answer unsure for those.
 export function namedOrderIds(subject: string, body: string): Set<string> {
   const text = `${subject}\n${body}`;
   const named = new Set<string>();
@@ -172,19 +174,27 @@ export function namedOrderIds(subject: string, body: string): Set<string> {
   return named;
 }
 
-const ORDER_NUMBER = /(?<![A-Z0-9])(?:[O0]RDER|[O0]RD|[O0])\.?\s*(?:NO\.?|NUMBER|#)?\s*[-#:._]?\s*(\d[\d,]{3,})(?!\d)|#\s*(\d{4,})(?!\d)/gi;
+// clean() leaves single spaces only, so the optional spaces here can't make a long run of blanks slow to scan.
+const ORDER_NUMBER = /(?<![A-Z0-9])(?:[O0]RDERS?|[O0]RD|[O0])\.? ?(?:NO\.?|NUMBER|NUM\.?|NR\.?|ID|#)? ?[-#:._/(]? ?(\d[\d,]{3,})(?!\d)|# ?(\d{4,})(?!\d)/gi;
 // A capital O right after a lowercase word ("#refundO1002"). Case matters here, so "photo2024" isn't one.
 const GLUED_TO_A_WORD = /(?<=[a-z])O(\d{4,})(?!\d)/g;
-const LOOKS_LIKE_O = /[\u041e\u043e\u039f\u03bf\u0555\u10ff\u2c9e\u2c9f]/g; // Cyrillic, Greek, Armenian, Georgian, Coptic O
+// Cyrillic, Greek, Armenian, Georgian, Coptic and Lisu O, the ideographic zero, a small-capital o
+const LOOKS_LIKE_O = /[\u041e\u043e\u039f\u03bf\u0555\u0585\u10ff\u2c9e\u2c9f\u3007\u1d0f\ua4f3]/g;
+// Letters and symbols that show as nothing: Hangul fillers and the blank braille cell.
+const SHOWS_AS_NOTHING = /[\u115f\u1160\u3164\uffa0\u2800]/g;
 
 function clean(text: string): string {
   return text
+    .replace(/[№♯]/g, "#") // the numero sign (before NFKC spells it "No") and the music sharp
+    .replace(SHOWS_AS_NOTHING, "")
     .normalize("NFKC")
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .replace(/\p{Cf}/gu, "")
     .replace(/\p{Nd}/gu, (d) => (/[0-9]/.test(d) ? d : String(digitValue(d))))
-    .replace(LOOKS_LIKE_O, "O");
+    .replace(LOOKS_LIKE_O, "O")
+    .replace(/[\p{Pd}−]/gu, "-")
+    .replace(/\s+/g, " ");
 }
 
 // The value of a decimal digit from any script: digits come in runs of ten, starting at 0.
@@ -234,6 +244,8 @@ function refundedToCustomer(db: DatabaseSync, request: Request): number {
   const rows = db
     .prepare("SELECT r.refunded_on, r.amount_cents FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.customer_id = ?")
     .all(request.customer_id) as { refunded_on: string; amount_cents: number }[];
+  // An amount that can't be read makes the total unknowable, so it counts as everything (like R1's sum).
+  if (rows.some((row) => !isCents(row.amount_cents))) return Number.POSITIVE_INFINITY;
   return rows.filter((row) => inWindow(row.refunded_on, request.received_on, R13_WINDOW_DAYS)).reduce((sum, row) => sum + row.amount_cents, 0);
 }
 

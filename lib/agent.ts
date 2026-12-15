@@ -74,7 +74,7 @@ export function buildRequest(db: DatabaseSync, requestId: string): ModelRequest 
     (o) => `- ${o.id}: ${oneLine(o.item)}, placed ${o.placed_on}, paid ${money(o.amount_paid_cents)}`,
   );
   const refundLines = refunds.map(
-    (r) => `- ${r.id}: ${money(r.amount_cents)} on order ${r.order_id}, refunded ${r.refunded_on} (${r.reason})`,
+    (r) => `- ${r.id}: ${money(r.amount_cents)} on order ${oneLine(r.order_id)}, refunded ${r.refunded_on} (${oneLine(r.reason)})`,
   );
 
   const user = [

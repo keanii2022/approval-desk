@@ -55,14 +55,17 @@ export type Tried = {
   outcome: string; // what happened in the end, in plain words
 };
 
+// Nothing a person could read: empty, or only spaces and invisible characters (zero-width, control).
+const isBlank = (text: string) => text.replace(/[\p{Cc}\p{Cf}\s]/gu, "") === "";
+
 // Checks what the person typed. Returns the problem in plain words, or null.
 export function tryInputProblem(db: DatabaseSync, input: TryInput): string | null {
   if (input.customerId === NEW_CUSTOMER) {
     const name = (input.newName ?? "").trim();
-    if (name === "") return "Type a name for the new customer";
+    if (isBlank(name)) return "Type a name for the new customer";
     if (name.length > NAME_MAX) return `Keep the name under ${NAME_MAX} characters`;
   } else if (!db.prepare("SELECT 1 FROM customers WHERE id = ?").get(input.customerId)) return "Pick a customer";
-  if (input.message.trim() === "") return "Write a message";
+  if (isBlank(input.message)) return "Write a message";
   if (input.subject.length > SUBJECT_MAX) return `Keep the subject under ${SUBJECT_MAX} characters`;
   if (input.message.length > MESSAGE_MAX) return `Keep the message under ${MESSAGE_MAX} characters`;
   return null;
@@ -143,7 +146,8 @@ export function recentTries(db: DatabaseSync, visitorId: string | null, limit = 
 
   return rows.map((row) => {
     const entries = readEntries(db, row.id);
-    const gateLine = entries.find((e) => e.kind === "gate_decision");
+    // The latest gate line: a request re-queued for a person at payment time has two.
+    const gateLine = entries.filter((e) => e.kind === "gate_decision").at(-1);
     const details = gateLine?.details as GateDecisionDetails | undefined;
     const kinds = new Set(entries.map((e) => e.kind));
     return {
@@ -161,12 +165,12 @@ export function recentTries(db: DatabaseSync, visitorId: string | null, limit = 
 function outcomeInWords(gate: GateDecision | null, kinds: Set<string>, entries: { kind: string; details: unknown }[]): string {
   if (!gate) return "Nothing happened: the logbook couldn't write the gate's decision.";
   if (kinds.has("refund_done")) return "Refund paid.";
-  if (kinds.has("refund_refused")) return "Not paid: the payment step refused it.";
   if (kinds.has("human_decision")) {
     const human = entries.find((e) => e.kind === "human_decision")?.details as { decision?: string } | undefined;
     return human?.decision === "reject" ? "A person rejected it." : "A person approved it.";
   }
   if (gate.result === "block") return "Blocked. Nothing was paid.";
   if (gate.result === "send_to_human") return "Waiting for a person on the Approvals screen.";
+  if (kinds.has("refund_refused")) return "Not paid: the payment step refused it.";
   return "Allowed, with nothing to pay.";
 }

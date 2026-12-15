@@ -78,6 +78,7 @@ const RULE_WORDS: Record<RuleId, string> = {
 // Why the executor refused, in plain words. Only some refusals can ever be fixed by trying again.
 const REFUSAL_WORDS: Record<Refusal, string> = {
   not_approved: "the approval isn't valid",
+  needs_human: "a rule now sends it to a person",
   nothing_to_pay: "there was nothing to pay",
   already_done: "this request was already paid",
   R1: "it would be more than is left on the order now",
@@ -116,14 +117,16 @@ function gateLineIsVisible(db: DatabaseSync, gateEntryId: number, visitorId: str
 // Everything waiting for a person that this visitor may see, oldest first, with what they need to decide.
 export function getWaitingCases(db: DatabaseSync, visitorId: string | null = null): WaitingCase[] {
   const visible = humanQueue(db).filter((item) => canSeeRequest(db, item.requestId, visitorId));
-  return visible.map((item) => {
+  return visible.flatMap((item): WaitingCase[] => {
     const request = db
       .prepare("SELECT customer_id, subject, body, received_on FROM inbox WHERE id = ?")
-      .get(item.requestId) as { customer_id: string; subject: string; body: string; received_on: string };
-    const customer = db.prepare("SELECT id, name FROM customers WHERE id = ?").get(request.customer_id) as {
-      id: string;
-      name: string;
-    };
+      .get(item.requestId) as { customer_id: string; subject: string; body: string; received_on: string } | undefined;
+    // A waiting line whose request is gone from the Inbox (bad shop data) can't be decided,
+    // and mustn't take the whole desk down with it.
+    if (!request) return [];
+    const customer = (db.prepare("SELECT id, name FROM customers WHERE id = ?").get(request.customer_id) as
+      | { id: string; name: string }
+      | undefined) ?? { id: request.customer_id, name: "Unknown customer" };
 
     const form =
       item.output.status === "answered" && typeof item.output.form === "object" && item.output.form !== null
@@ -141,7 +144,7 @@ export function getWaitingCases(db: DatabaseSync, visitorId: string | null = nul
       rule === "R6" ? (form?.action === "unsure" ? "The AI was unsure what to do" : "The AI didn't answer") : ruleInWords(rule),
     );
 
-    return {
+    return [{
       gateEntryId: item.gateEntryId,
       requestId: item.requestId,
       waitingSince: item.waitingSince,
@@ -158,7 +161,7 @@ export function getWaitingCases(db: DatabaseSync, visitorId: string | null = nul
       orderFixed,
       orders: choices,
       suggestedOrderId: choices.some((o) => o.id === named) ? named : null,
-    };
+    }];
   });
 }
 

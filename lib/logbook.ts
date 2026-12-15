@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Refusal } from "./executor.ts"; // type only, so there is no loop at run time
-import { type AgentOutput, checkProposal, type GateDecision, refundedCents } from "./gate.ts";
+import { type AgentOutput, checkProposal, type GateDecision, isCents, refundedCents } from "./gate.ts";
 import { dollars } from "./money.ts";
 import { type CallTrace, isCallTrace } from "./trace.ts";
 
@@ -183,7 +183,8 @@ export function humanLimitProblem(
 
   if (order.customer_id !== asker.customer_id) return "Rule 8: a refund can only go on the asking customer's own order. That order doesn't belong to the customer who asked.";
 
-  const left = order.amount_paid_cents - refundedCents(db, approval.orderId);
+  // An amount paid that can't be read (text in the column, say) leaves nothing a person can safely refund.
+  const left = isCents(order.amount_paid_cents) ? order.amount_paid_cents - refundedCents(db, approval.orderId) : 0;
   if (approval.amountCents > left) {
     return `Rule 1: never refund more than what is left on the order. That is more than what is left on this order. The most you can refund is ${dollars(Math.max(0, left))}.`;
   }

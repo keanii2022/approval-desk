@@ -16,6 +16,16 @@ import { readVisitorId } from "./visitor.ts";
 
 export const MAX_COPIES = 200;
 export const COPY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+// A copy used this recently is never removed to make room for a new visitor.
+export const COPY_IN_USE_MS = 60 * 60 * 1000;
+
+// Every copy is in use, so a new visitor can't get one right now. Pages fall back to the
+// read-only shop; actions say so in plain words.
+export class ShopFull extends Error {
+  constructor() {
+    super("The shop is full right now");
+  }
+}
 
 const COPY_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.db$/;
 
@@ -50,6 +60,9 @@ export function openVisitorDb(templatePath: string, visitorId: string, now = Dat
   const copy = visitorCopyPath(templatePath, visitorId);
   if (!existsSync(copy)) {
     requireTemplate(templatePath);
+    // Making room removes the oldest copies. Without this check, 200 requests with no cookie
+    // would push out the copies of people in the middle of using the site.
+    if (copiesInUse(visitorFolder(templatePath), now) >= MAX_COPIES) throw new ShopFull();
     makeCopy(templatePath, copy);
     removeOldCopies(visitorFolder(templatePath), now);
   }
@@ -88,6 +101,11 @@ export function removeOldCopies(folder: string, now = Date.now(), limits = { max
   copies.forEach((copy, index) => {
     if (index >= limits.max || now - copy.touched > limits.maxAgeMs) removeCopy(copy.path);
   });
+}
+
+function copiesInUse(folder: string, now: number): number {
+  if (!existsSync(folder)) return 0;
+  return readdirSync(folder).filter((name) => COPY_FILE.test(name) && now - statSync(join(folder, name)).mtimeMs < COPY_IN_USE_MS).length;
 }
 
 function removeCopy(path: string): void {

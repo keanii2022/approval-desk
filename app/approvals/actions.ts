@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { DatabaseSync } from "node:sqlite";
 import { approveAndPay, rejectRequest, retryPayment, type Decision } from "../../lib/approval.ts";
 import { utcNow } from "../../lib/pipeline.ts";
-import { visitorShop } from "./db.ts";
+import { shopProblem, visitorShop } from "./db.ts";
 
 // What each form gets back when a person's decision is refused: the reason, in
 // plain words. When the decision goes through, the page reloads with a banner.
@@ -32,15 +32,13 @@ function finish(decision: Decision, stay = false): FormState {
   redirect(`/approvals?result=${result}`);
 }
 
-const NO_DATABASE: FormState = { error: "The shop data isn't set up yet. Run npm run seed, then try again." };
-
 // Opens the visitor's own shop for one decision, and always closes it.
 async function withDb(run: (db: DatabaseSync, visitor: string) => FormState): Promise<FormState> {
   let shop;
   try {
     shop = await visitorShop();
-  } catch {
-    return NO_DATABASE;
+  } catch (error) {
+    return { error: shopProblem(error) };
   }
   try {
     return run(shop.db, shop.visitorId);

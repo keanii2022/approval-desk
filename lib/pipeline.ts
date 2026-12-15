@@ -10,11 +10,13 @@ import {
   logGateDecision,
   logRefusal,
   readEntries,
+  readEntry,
 } from "./logbook.ts";
 
 // The pipeline: one Inbox request, start to finish.
 //   agent (suggests) -> gate (decides, and writes it down) -> one of:
-//     allow          -> executor (pays), which writes its own line
+//     allow          -> executor (pays), which writes its own line; if a rule sends it to a
+//                       person by then (a race), the gate decides again and it waits like the next
 //     send to human  -> waits in the human queue (a person decides on the approval screen)
 //     block          -> stops
 // The agent only suggests. The only things handed on are a logbook line number
@@ -101,10 +103,11 @@ function resume(db: DatabaseSync, gateLine: LogEntry, now: string): PipelineResu
 }
 
 // Hands a gate "allow" line to the executor, and writes down a refusal.
-function pay(db: DatabaseSync, gateEntryId: number, now: string): PipelineResult {
+function pay(db: DatabaseSync, gateEntryId: number, now: string, requeued = false): PipelineResult {
   const paid = executeRefund(db, gateEntryId, now);
   if (paid.result === "done") return { outcome: "paid", gateEntryId, refundId: paid.refundId };
   if (paid.because === "nothing_to_pay") return { outcome: "nothing_to_pay", gateEntryId };
+  if (paid.because === "needs_human" && !requeued) return requeue(db, gateEntryId, now);
 
   let refusalLogged = true;
   try {
@@ -113,6 +116,38 @@ function pay(db: DatabaseSync, gateEntryId: number, now: string): PipelineResult
     refusalLogged = false; // nothing was paid either way; the result says the refusal itself wasn't recorded
   }
   return { outcome: "not_paid", gateEntryId, because: paid.because, refusalLogged };
+}
+
+// The gate allowed a refund, but another request got there first (two processes at the same
+// moment), so by payment time a rule such as R9 sends this one to a person. The customer
+// shouldn't have to write again: the refusal is written down and the gate decides once more,
+// on the same answer, in one locked save. That second gate line is what waits at the human desk.
+function requeue(db: DatabaseSync, gateEntryId: number, now: string): PipelineResult {
+  let again;
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const allowed = readEntry(db, gateEntryId);
+      if (!allowed) throw new Error(`No logbook line ${gateEntryId}`);
+      // Another run of this request got here first and already settled it.
+      const settled = readEntries(db, allowed.requestId).some((line) => line.kind === "refund_refused" && line.refersTo === gateEntryId);
+      if (settled) return { outcome: "already_processed", gateEntryId };
+      logRefusal(db, gateEntryId, "needs_human", now);
+      again = logGateDecision(db, allowed.requestId, (allowed.details as GateDecisionDetails).output, now);
+      db.exec("COMMIT");
+    } finally {
+      if (db.isTransaction) db.exec("ROLLBACK");
+    }
+  } catch {
+    return { outcome: "not_paid", gateEntryId, because: "needs_human", refusalLogged: false }; // nothing was paid or written
+  }
+
+  const { entryId, decision } = again;
+  if (decision.result === "send_to_human") return { outcome: "waiting_for_human", gateEntryId: entryId, rules: decision.rules };
+  if (decision.result === "block") return { outcome: "blocked", gateEntryId: entryId, rules: decision.rules };
+  // What stood in the way cleared in the meantime (a person rejected the other request, say).
+  // One more try, and if it's refused again it stays refused.
+  return pay(db, entryId, now, true);
 }
 
 function firstGateLine(db: DatabaseSync, requestId: string): LogEntry | undefined {

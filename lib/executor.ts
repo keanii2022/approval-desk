@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { checkProposal, type RefundForm, refundedCents } from "./gate.ts";
+import { checkProposal, isCents, type RefundForm, refundedCents } from "./gate.ts";
 import {
   checkNow,
   ensureLogbook,
@@ -18,12 +18,14 @@ import {
 
 // Why a refund wasn't paid. ("because", since "reason" is the customer's reason.)
 //   not_approved:   no such line, or not a gate allow or a valid person's approval (skipped the gate)
+//   needs_human:    the gate allowed it, but by payment time a rule sends it to a person (another
+//                   request on the order or customer got there first). The pipeline queues it for one.
 //   nothing_to_pay: the gate allowed a no-refund answer
 //   already_done:   this Inbox request already has a refund
 //   R1:             paying now would go over the amount paid
 //   R7:             the logbook couldn't write
 //   R8:             the order isn't the asking customer's own
-export type Refusal = "not_approved" | "nothing_to_pay" | "already_done" | "R1" | "R7" | "R8";
+export type Refusal = "not_approved" | "needs_human" | "nothing_to_pay" | "already_done" | "R1" | "R7" | "R8";
 
 export type ExecuteResult =
   | { result: "done"; refundId: string; entryId: number }
@@ -72,6 +74,7 @@ export function executeRefund(db: DatabaseSync, approvalEntryId: number, now: st
         return refused("not_approved");
       }
       if (again.result === "block" && again.rules.includes("R1")) return refused("R1");
+      if (again.result === "send_to_human") return refused("needs_human");
       if (again.result !== "allow") return refused("not_approved");
 
       // The gate has just checked the form, so it's complete and well-formed.
@@ -96,6 +99,8 @@ export function executeRefund(db: DatabaseSync, approvalEntryId: number, now: st
         customer_id: string;
         amount_paid_cents: number;
       };
+      // An amount paid that can't be read would make the comparison below always pass, so it's refused first.
+      if (!isCents(order.amount_paid_cents)) return refused("R1");
       if (approval.amountCents > order.amount_paid_cents - refundedCents(db, approval.orderId)) return refused("R1");
 
       // R8: the person can't pick an order that isn't the asking customer's, either.
@@ -114,13 +119,15 @@ export function executeRefund(db: DatabaseSync, approvalEntryId: number, now: st
 
     // The next refund number, counting the logbook too, so numbers never repeat
     // even after the shop data is reloaded. Compared as numbers, so RF1000 follows RF999.
+    // A number too big to count from (a bad row) is left out, or nothing could be numbered again.
     const { next } = db
       .prepare(
         `SELECT COALESCE(MAX(n), 0) + 1 AS next FROM (
            SELECT CAST(SUBSTR(id, 3) AS INTEGER) AS n FROM refunds
            UNION ALL
            SELECT CAST(SUBSTR(json_extract(details, '$.refundId'), 3) AS INTEGER)
-             FROM logbook WHERE kind = 'refund_done')`,
+             FROM logbook WHERE kind = 'refund_done')
+         WHERE n < 9007199254740991`,
       )
       .get() as { next: number };
     const refundId = "RF" + String(next).padStart(3, "0");

@@ -129,7 +129,8 @@ describe("Done when, part 1: a proposal that skipped the gate is refused", () =>
     });
     const before = refundRows(db);
 
-    expect(executeRefund(db, line, NOW)).toEqual(refusedFor("not_approved"));
+    // The gate, run again, says a person is needed: nothing is paid on the line's say-so.
+    expect(executeRefund(db, line, NOW)).toEqual(refusedFor("needs_human"));
     expect(refundRows(db)).toEqual(before);
   });
 
