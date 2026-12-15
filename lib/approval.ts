@@ -199,6 +199,8 @@ function pay(db: DatabaseSync, gateEntryId: number, approvalEntryId: number, amo
   if (paid.result === "done") {
     return { ok: true, outcome: "paid", refundId: paid.refundId, amountCents, message: `Approved and paid ${dollars(amountCents)} (refund ${paid.refundId}).` };
   }
+  // Only a gate "allow" line can be sent back to a person; an approval never is.
+  if (paid.result === "sent_to_human") return notPaid(db, gateEntryId, "not_approved", now);
   // Asked to pay something that was already paid: say so, and write nothing down.
   if (paid.because === "already_done") {
     return { ok: true, outcome: "already_paid", message: "That refund was already paid. Nothing more was done." };

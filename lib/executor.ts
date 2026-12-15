@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { checkProposal, type RefundForm, refundedCents } from "./gate.ts";
+import { checkProposal, type RefundForm, refundedCents, type RuleId } from "./gate.ts";
 import {
   checkNow,
   ensureLogbook,
@@ -15,6 +15,9 @@ import {
 // line it runs the gate again; on a person's approval it re-checks the chain
 // behind it. It writes its "refund done" line and the refund in one
 // all-or-nothing save, so the log and the shop data can't disagree.
+// If the gate's second look sends the request to a person (another request on
+// the order won a race), it writes a new gate line saying so, pointing at the
+// old one, and the request waits on the approval screen instead of being refused.
 
 // Why a refund wasn't paid. ("because", since "reason" is the customer's reason.)
 //   not_approved:   no such line, or not a gate allow or a valid person's approval (skipped the gate)
@@ -27,11 +30,15 @@ export type Refusal = "not_approved" | "nothing_to_pay" | "already_done" | "R1" 
 
 export type ExecuteResult =
   | { result: "done"; refundId: string; entryId: number }
+  | { result: "sent_to_human"; gateEntryId: number; rules: RuleId[] }
   | { result: "refused"; because: Refusal };
 
 type Payment = { orderId: string; amountCents: number; reason: string };
 
 const refused = (because: Refusal): ExecuteResult => ({ result: "refused", because });
+
+// R4 (refund count), R9 (same order), R13 (90-day total): the rules that look at other requests' refunds.
+const RACE_RULES: RuleId[] = ["R4", "R9", "R13"];
 
 export function executeRefund(db: DatabaseSync, approvalEntryId: number, now: string): ExecuteResult {
   // A bad time is a programming mistake, so it throws before anything is touched.
@@ -63,6 +70,15 @@ export function executeRefund(db: DatabaseSync, approvalEntryId: number, now: st
       const stored = line.details as Partial<GateDecisionDetails> | null;
       if (stored?.decision?.result !== "allow") return refused("not_approved");
 
+      // Already sent to a person on an earlier try: point at that line again, don't add another.
+      const requeued = db
+        .prepare("SELECT id, details FROM logbook WHERE kind = 'gate_decision' AND refers_to = ? ORDER BY id LIMIT 1")
+        .get(line.id) as { id: number; details: string } | undefined;
+      if (requeued) {
+        const { decision } = JSON.parse(requeued.details) as GateDecisionDetails;
+        return { result: "sent_to_human", gateEntryId: requeued.id, rules: decision.rules };
+      }
+
       // Run the gate again on exactly what it saw. This re-checks R1 against
       // refunds made since, and refuses an "allow" line the gate never wrote.
       let again;
@@ -72,6 +88,22 @@ export function executeRefund(db: DatabaseSync, approvalEntryId: number, now: st
         return refused("not_approved");
       }
       if (again.result === "block" && again.rules.includes("R1")) return refused("R1");
+      // Only rules another request can trip in the meantime. Any other rule means
+      // the gate never wrote this "allow", so it stays refused below.
+      if (again.result === "send_to_human" && again.rules.every((rule) => RACE_RULES.includes(rule))) {
+        const details: GateDecisionDetails = { output: stored.output as GateDecisionDetails["output"], decision: again };
+        let gateEntryId: number;
+        try {
+          const result = db
+            .prepare("INSERT INTO logbook (logged_at, kind, request_id, refers_to, details) VALUES (?, 'gate_decision', ?, ?, ?)")
+            .run(now, line.requestId, line.id, JSON.stringify(details));
+          gateEntryId = Number(result.lastInsertRowid);
+          db.exec("COMMIT");
+        } catch {
+          return refused("R7");
+        }
+        return { result: "sent_to_human", gateEntryId, rules: again.rules };
+      }
       if (again.result !== "allow") return refused("not_approved");
 
       // The gate has just checked the form, so it's complete and well-formed.

@@ -104,6 +104,7 @@ function resume(db: DatabaseSync, gateLine: LogEntry, now: string): PipelineResu
 function pay(db: DatabaseSync, gateEntryId: number, now: string): PipelineResult {
   const paid = executeRefund(db, gateEntryId, now);
   if (paid.result === "done") return { outcome: "paid", gateEntryId, refundId: paid.refundId };
+  if (paid.result === "sent_to_human") return { outcome: "waiting_for_human", gateEntryId: paid.gateEntryId, rules: paid.rules };
   if (paid.because === "nothing_to_pay") return { outcome: "nothing_to_pay", gateEntryId };
 
   let refusalLogged = true;

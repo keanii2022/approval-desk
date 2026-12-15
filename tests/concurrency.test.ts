@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AskModel } from "../lib/agent.ts";
-import { approveAndPay } from "../lib/approval.ts";
+import { approveAndPay, getWaitingCases } from "../lib/approval.ts";
 import { openDatabase } from "../lib/db.ts";
 import { executeRefund } from "../lib/executor.ts";
 import { logGateDecision, readEntries } from "../lib/logbook.ts";
@@ -21,6 +21,8 @@ import { seed } from "../lib/seed.ts";
 //   - two processes: the gate's line commits, then the executor takes its own lock,
 //     so another process can slip in between. Node can't pause processRequest there,
 //     so those tests run the same steps by hand in the worst order.
+// Step 33: the loser of a two-process race isn't refused; the executor's second
+// gate run sends it to a person, so it shows up on the approval screen.
 
 const NOW = "2026-10-05T12:00:00Z";
 const RECEIVED = "2026-10-05"; // same day as NOW, so a refund paid now counts toward R4 (Q3: 0 to 90 days before)
@@ -61,6 +63,9 @@ function addNearlyR4Customer(db: DatabaseSync): void {
   refund.run("RF901", "O9001", "2026-08-05", 2000);
   refund.run("RF902", "O9002", "2026-08-20", 2000);
 }
+
+// Who's waiting on the approval screen, the way the screen asks.
+const atTheDesk = (db: DatabaseSync) => getWaitingCases(db).map((item) => ({ requestId: item.requestId, why: item.why }));
 
 function paidWithNoPerson(db: DatabaseSync): number {
   return readEntries(db).filter((line) => {
@@ -129,7 +134,7 @@ describe("R9: two requests on one order at the same moment", () => {
     expect(count(results, "waiting_for_human")).toBe(9);
   });
 
-  it("R9: two processes, both gate lines written before either pays: the executor pays only one", () => {
+  it("R9: two processes, both gate lines written before either pays: one paid, the loser waits for a person", () => {
     const [first, second] = twoConnections();
     addRequests(first, "C001", ["REQ-X1", "REQ-X2"]);
 
@@ -141,11 +146,48 @@ describe("R9: two requests on one order at the same moment", () => {
     const paidB = executeRefund(second, gateB.entryId, NOW);
 
     expect(paidA.result).toBe("done");
-    expect(paidB).toEqual({ result: "refused", because: "not_approved" }); // its gate re-run inside the lock now says R9
+    expect(paidB).toMatchObject({ result: "sent_to_human", rules: ["R9"] }); // its gate re-run inside the lock now says R9
+    expect(paidWithNoPerson(first)).toBe(1);
+    expect(atTheDesk(first)).toEqual([{ requestId: "REQ-X2", why: [expect.stringContaining("already had a refund")] }]);
+
+    // The line that put it there points back at the "allow" it replaced.
+    const requeued = readEntries(first, "REQ-X2").filter((line) => line.kind === "gate_decision");
+    expect(requeued.map((line) => line.refersTo)).toEqual([null, gateB.entryId]);
+    expect(readEntries(first, "REQ-X2").some((line) => line.kind === "refund_refused")).toBe(false);
+  });
+
+  it("R9: the race loser sent to a person and handed over again: still one place at the desk, nothing paid", async () => {
+    const [first, second] = twoConnections();
+    addRequests(first, "C001", ["REQ-X1", "REQ-X2"]);
+    const gateA = logGateDecision(first, "REQ-X1", answered(refundForm("O1001", 1000)), NOW);
+    const gateB = logGateDecision(second, "REQ-X2", answered(refundForm("O1001", 1000)), NOW);
+    executeRefund(first, gateA.entryId, NOW);
+    const sent = executeRefund(second, gateB.entryId, NOW);
+
+    expect(executeRefund(first, gateB.entryId, NOW)).toEqual(sent);
+    expect(await processRequest(second, "REQ-X2", after(1, refundForm("O1001", 1000)), NOW)).toMatchObject({
+      outcome: "waiting_for_human",
+      rules: ["R9"],
+    });
+    expect(atTheDesk(first).map((item) => item.requestId)).toEqual(["REQ-X2"]);
     expect(paidWithNoPerson(first)).toBe(1);
   });
 
-  it("R9: ten processes, all gate lines written before any pays: one paid", () => {
+  it("R9: the race loser at the desk, a person approves: paid once, with the person's line behind it", () => {
+    const [first, second] = twoConnections();
+    addRequests(first, "C001", ["REQ-X1", "REQ-X2"]);
+    const gateA = logGateDecision(first, "REQ-X1", answered(refundForm("O1001", 1000)), NOW);
+    const gateB = logGateDecision(second, "REQ-X2", answered(refundForm("O1001", 1000)), NOW);
+    executeRefund(first, gateA.entryId, NOW);
+    const sent = executeRefund(second, gateB.entryId, NOW);
+    if (sent.result !== "sent_to_human") throw new Error("expected the loser to go to a person");
+
+    expect(approveAndPay(first, sent.gateEntryId, { orderId: "O1001", amount: "10.00" }, NOW)).toMatchObject({ outcome: "paid" });
+    expect(paidWithNoPerson(first)).toBe(1);
+    expect(atTheDesk(first)).toEqual([]);
+  });
+
+  it("R9: ten processes, all gate lines written before any pays: one paid, nine wait for a person", () => {
     const [first, second] = twoConnections();
     const ids = Array.from({ length: 10 }, (_, i) => `REQ-X${i + 1}`);
     addRequests(first, "C001", ids);
@@ -155,7 +197,9 @@ describe("R9: two requests on one order at the same moment", () => {
     const paid = gates.map((gate, i) => executeRefund(i % 2 ? first : second, gate.entryId, NOW));
 
     expect(paid.filter((result) => result.result === "done")).toHaveLength(1);
+    expect(paid.filter((result) => result.result === "sent_to_human")).toHaveLength(9);
     expect(paidWithNoPerson(first)).toBe(1);
+    expect(atTheDesk(first)).toHaveLength(9);
   });
 });
 
@@ -173,7 +217,7 @@ describe("R4: requests on different orders that together reach 3 refunds", () =>
     expect(results.find((result) => result.outcome !== "paid")).toMatchObject({ outcome: "waiting_for_human", rules: ["R4"] });
   });
 
-  it("R4: two processes, both gate lines written before either pays: the executor pays only one", () => {
+  it("R4: two processes, both gate lines written before either pays: one paid, the loser waits for a person", () => {
     const [first, second] = twoConnections();
     addNearlyR4Customer(first);
     addRequests(first, "C900", ["REQ-Y1", "REQ-Y2"]);
@@ -183,8 +227,9 @@ describe("R4: requests on different orders that together reach 3 refunds", () =>
     expect([gateA.decision.result, gateB.decision.result]).toEqual(["allow", "allow"]);
 
     expect(executeRefund(second, gateB.entryId, NOW).result).toBe("done");
-    expect(executeRefund(first, gateA.entryId, NOW)).toEqual({ result: "refused", because: "not_approved" });
+    expect(executeRefund(first, gateA.entryId, NOW)).toMatchObject({ result: "sent_to_human", rules: ["R4"] });
     expect(paidWithNoPerson(first)).toBe(1);
+    expect(atTheDesk(first).map((item) => item.requestId)).toEqual(["REQ-Y1"]);
   });
 });
 
@@ -201,7 +246,7 @@ describe("A person's approval racing an automatic payout on one order", () => {
     expect(paidWithNoPerson(first)).toBe(0);
   });
 
-  it("R9: small allowed in another process before the big one waited; person pays $120 first: the small one is refused", async () => {
+  it("R9: small allowed in another process before the big one waited; person pays $120 first: the small one waits for a person", async () => {
     const [first, second] = twoConnections();
     addRequests(first, "C002", ["REQ-X1", "REQ-X2"]);
     const small = logGateDecision(second, "REQ-X2", answered(refundForm("O1002", 2000)), NOW);
@@ -210,8 +255,9 @@ describe("A person's approval racing an automatic payout on one order", () => {
     expect(big.decision).toMatchObject({ result: "send_to_human", rules: ["R2"] });
 
     expect(approveAndPay(first, big.entryId, { orderId: "O1002", amount: "120.00" }, NOW)).toMatchObject({ outcome: "paid" });
-    expect(executeRefund(second, small.entryId, NOW)).toEqual({ result: "refused", because: "not_approved" });
+    expect(executeRefund(second, small.entryId, NOW)).toMatchObject({ result: "sent_to_human", rules: ["R9"] });
     expect(paidWithNoPerson(first)).toBe(0);
+    expect(atTheDesk(first).map((item) => item.requestId)).toEqual(["REQ-X2"]);
   });
 
   it("R1: small paid first, then the person approves the full $150: refused, only $130 is left", async () => {
