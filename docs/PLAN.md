@@ -197,7 +197,7 @@ Every item runs the same way as R9 to R12: write cases that should break it, run
 
 ## Owner to-do
 
-- [ ] **Turn on the weekly drift check (step 30).** On GitHub: the approval-desk repo → Settings → Secrets and variables → Actions → New repository secret. Name `ANTHROPIC_API_KEY`, value: a new API key made just for this (name it "drift" in the Claude Console so it can be revoked on its own). Then Actions → Drift check → Run workflow once to see it go green. Each run is capped at $1 in code; about 50 cents a week.
+- [ ] **Turn on the weekly drift check (step 30).** On GitHub: the approval-desk repo → Settings → Secrets and variables → Actions → New repository secret. Name `ANTHROPIC_API_KEY`, value: a new API key made just for this (name it "drift" in the Claude Console so it can be revoked on its own). Then Actions → Drift check → Run workflow once to see it go green. Each run is capped at $1 in code; about 50 cents a week. Before the first run: the field and amount sets have no full run on the current prompt, and the check now goes red on a set with nothing to compare with. `npm run evals -- --set field` and `npm run evals -- --set amount` fix that, about $1 together.
 
 ## Calls to review
 

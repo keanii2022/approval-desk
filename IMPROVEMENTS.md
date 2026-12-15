@@ -42,3 +42,36 @@ Nothing deleted. Deleting the owner's files is their call; the list is below.
   - README "What's tested" list and the results table are long for a front page. Keep the three strongest numbers, link the rest.
   - DECISIONS.md is 40 entries of history. Fine as a record, but worth a five-line "the calls that mattered" at the top.
 - Worth knowing, not a bug: anyone who can write to the database file directly can fake an approval line. The logbook is add-only by code, not signed. Fine for a demo; a real shop would sign lines.
+
+## 2026-12-15, round 2
+
+Second round the same day. Nothing pushed; main untouched. All free: no AI calls.
+
+**What changed**
+- Two breakers went at what round 1 didn't touch: the money path after the gate, and the code that produces the published numbers. 17 holes, 16 closed.
+- Money path: a request that lost a race and then hit a busy database was never paid and showed up nowhere. One that lost twice dropped out of every queue. Both now end up paid or at the human desk.
+- Spending cap: five ways past it (a damaged total reading as $0, a cap that isn't a number, four calls at once going $1.90 over a $1 cap, a negative cost, big unpriced calls counted as 5 cents). All closed.
+- Weekly drift check: it said "No drift" when a set had nothing to compare with, so a model update could have stayed green at 0% right. Now it's red and says why.
+- Scorecards: an AI answer could write fake headings into a published scorecard; "Plain cases 0.0%" printed for sets with no plain cases; 1,999 of 2,000 printed as 100.0%. Fixed for new runs; old files left as they are.
+- Dashboard and `npm run trace`: desk numbers follow the shipping model, and a call with no cost on record counts as unpriced instead of free.
+- New: tests and the build run on GitHub on every push (`.github/workflows/tests.yml`). Free, no key.
+
+**Why**
+Round 1 covered "a wrong refund can't get through". The other half of the claim is "and here are the numbers", so this round went to whether the numbers and the bill can be trusted.
+
+**What was cut**
+Nothing deleted, same as round 1.
+
+**Skipped, needs the owner**
+- Reseeding a used database keeps the old logbook, and the rules then forget refunds it still shows ($240 paid on a $150 order in the test). The fix is either "a reseed starts a new logbook" or "R1 reads the logbook too". Both touch things marked fixed, so it's your call. My pick: a reseed starts a new logbook; it's what `npm run demo` already does.
+- The field and amount sets have no full run on the current prompt. The drift check will be red on them until `npm run evals -- --set field` and `-- --set amount` are run, about $1. Added to the owner to-do in PLAN.
+- Still couldn't run the build or the 27 browser tests here (no packages in the worktree, installing isn't allowed). The one screen change is a single argument on the dashboard page, and the new GitHub workflow's build step has never run. Run `npm ci && npm run build && npm run e2e` before merging.
+- Two eval runs on one machine at the same moment can still pass the cap by the calls in flight. One run at a time is safe.
+- Still open from round 1: item matching for R14, step 33 part 2 ($3), the network limit, the drift secret.
+
+**Suggestions**
+- Add next: the browser tests in the GitHub workflow (it needs Chrome there, so try it on a branch first), and a "tests" badge at the top of the README once it has gone green once.
+- Add next: one line in the README results for the first drift run, when it exists. A dated "still holds" is worth more than another attack set.
+- Don't add: a signed or hash-chained logbook. I looked at it this round. Without a secret key it stops nothing, and with one it's a new part to explain. The note in round 1 is enough.
+- Stop break rounds on this project after this one. Two rounds found about 40 holes, but this round's were mostly in tooling, not in refunds. The next thing worth showing is Stage 2.
+- The cut list from round 1 still stands (20 `-partial` scorecards, prototypes/village if replaced, tests/sample.test.ts, a shorter README front page). One more: the four `break-*` test files are named after a date, which doesn't tell a reader what they test. Once you've read them, fold each test into the file for the part it covers.

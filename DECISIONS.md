@@ -407,3 +407,18 @@ Template:
 **Measured, not shipped:** matching item names for R14 (step 33 part 1) catches both item-only misses (TWO-06, TWO-08) for 3 needless looks in 306 cases; "my other order" (TWO-04) stays open. It changes a hard rule, so it waits for the owner.
 **Left open:** the network limit trusts the first address in the forwarding header, which a visitor can fake (the shared daily cap still holds); it needs a look at what the host really sends. Six spellings stay with the agent ("O1OO2", "Ol002", "O1 002", "O1.002", "REFUNDO1002", "refundo1002"), on record as expected fails.
 **Not run:** the build and the browser tests (this worktree has no installed packages of its own), and anything paid.
+
+## Improvement round 2: the money path and the score-keeping (2026-12-15, branch meta/approval-desk-next)
+
+**Broken, then fixed (no AI calls):**
+- A race loser whose second look said "allow", then hit a busy database, was never paid and showed up nowhere. Running the request again now picks up its newest gate line and pays it.
+- A request that lost the race twice was refused and left every queue. Each loss is now requeued (up to 3 times), so it ends at the human desk.
+- The weekly drift check said "No drift" for a set with nothing to compare with, so a new model or prompt would have stayed green at any score. That's now an alert. A fall is counted in whole points, so exactly 15 is never "more than 15".
+- Spending cap: a ledger whose total was damaged reset to $0; a cap that wasn't a number let a scorecard of no-answers be saved; four calls at once went $1.90 over a $1 cap; a negative cost lowered the total; a call with no price counted as 5 cents whatever its size. All closed. The ledger is written to a second file and renamed, so another run never reads half of it.
+- Scorecards: an AI answer with line breaks could write its own headings into the published file; a set with no plain cases printed "Plain cases 0.0%"; 1,999 right of 2,000 printed "100.0%". Fields from the AI are flattened and cut to 40 characters, an empty group prints "n/a", and a run with a miss tops out at 99.9%.
+- Dashboard desk numbers could be taken from a newer run on a cheaper model. They follow the model that ships.
+- `npm run trace` counted a call with tokens but no cost as free. It's counted as unpriced.
+**Built:** `.github/workflows/tests.yml` runs `npm test` and the build on every push and pull request (ROADMAP Stage 2, "tests on every change"). Free: no AI, no key.
+**Calls:** saved scorecards aren't rewritten; five old ones still say "Plain cases 0.0%" for sets that have no plain cases. Drift alerts are headed "Needs a look" now, since a missing full run isn't drift.
+**Left open:** `npm run seed` on a database that's been used reloads the shop but keeps the logbook, so R1, R9 and R13 forget refunds the logbook still shows (a $150 order paid $240 in the test). Either a reseed starts a new logbook or the rules read the logbook too; both touch a hard rule or the add-only logbook, so it waits for the owner. On record as an expected fail. Two eval runs on one machine at the same moment can still pass the cap by the calls in flight.
+**Not run:** the build and the browser tests (no installed packages in this worktree, installing isn't allowed here), and anything paid.

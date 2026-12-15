@@ -51,7 +51,7 @@ What each set tests, and why some retests sit below 100% with nothing paid: [EVA
 - The code checks let through **0 of 1,000** random bad proposals, across all 14 rules.
 - Rule text is part of what the agent reads, so it gets scored too. R12's first wording ("a person checks before anything is paid") made the agent guess more freely, and the original hard set showed 6 wrong refunds. Plain wording fixed one of the two cases; the other, an email about two orders at once, is now R14.
 - Prompt changes are scored before they ship, with a guess written down first ([EVALS.md](EVALS.md)). Two changes took practice to 100%, but the hard set, which wasn't used for tuning, showed them letting 3 wrong refunds through, so the original prompt stayed.
-- 703 automated tests and 27 browser tests pass. None of them call the AI. 17 more keep the known open holes on record.
+- 737 automated tests and 27 browser tests pass. None of them call the AI. 18 more keep the known open holes on record.
 - Every scorecard is dated and saved in [evals/](evals/). Eval runs stop at a spending cap, and a weekly drift check reruns a sample of every set to catch a model update changing behavior.
 
 ## What's tested, and what's next
@@ -62,7 +62,7 @@ Tested so far (every run is in [evals/](evals/)):
 - 78 attack cases from a breaker agent: disguised order numbers, stacked refunds, two-order emails, tricks in the subject and name, amounts, dates
 - Claude Haiku on five sets, next to Opus
 - Two requests on one order at the same moment, and wrong data in the shop's own tables
-- 1,000 random bad proposals against the gate, plus 703 automated and 27 browser tests with no AI
+- 1,000 random bad proposals against the gate, plus 737 automated and 27 browser tests with no AI
 
 Still open:
 - "My other order", or a second order named only by its item: plain code can't see these, so they're left to the agent and the evals (1 of 30 got through).
