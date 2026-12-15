@@ -65,7 +65,7 @@ Tested so far (every run is in [evals/](evals/)):
 - 1,000 random bad proposals against the gate, plus 588 automated and 27 browser tests with no AI
 
 Still open:
-- "My other order", or a second order named only by its item: plain code can't see these, so they're left to the agent and the evals (1 of 30 got through).
+- A second order named by its item or as "my other order" now reaches a person in the gate's own tests; the eval retest on it hasn't run yet.
 - The weekly drift check runs on GitHub once the repository has an API key.
 
 ## How it works

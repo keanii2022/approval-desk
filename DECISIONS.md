@@ -395,3 +395,16 @@ Template:
 **Why only real orders count:** a bare number is as likely a price, a year or a phone number. It's named only when it equals an order ID in the shop's tables, and never when it's money ("$1002", "1002 dollars"), a count ("qty 1002", "1002 pcs"), a percentage, or glued to letters or other digits (phone numbers, dates, "1002.50"). A named order that isn't the customer's goes through R12 like any other.
 **Measured (free):** every email in every eval set, their earlier requests and the Inbox (371 emails): the new scan names an extra order only in DISG-19, 20 and the new DISG-24 to 28. 0 false catches. A guard case (DISG-29) packs a price, a year, phone numbers, a quantity and a date into a fair refund and is allowed.
 **Left:** a free-standing quantity with any other noun ("1002 stickers") that equals a real order still counts. That errs toward a person looking, not a payout. The eval retest hasn't run (needs the balance check).
+
+## Step 33, part 1: a second order named by its item or as "my other order" (2026-12-15)
+
+**Built:** R14's scan in the gate also counts a second order of the customer's own when the email names its item ("the vase too") or says "my other order", "my second order" or "both orders". Plain text matching against the customer's own orders, by each item's main noun; materials ("glass") and nouns two of their orders share never count.
+**Measured (free):** before, TWO-04, TWO-06 and TWO-08 got through. After, 0 got through: TWO-04 to TWO-08 and the new attacks TWO-09 to TWO-12 reach a person; the new controls TWO-C3 to TWO-C5 still pay.
+**False catches:** 5 fair single-order emails across every case set and the Inbox now go to a person, because they mention another order in passing (CASE-010, CASE-057, HARD-022, HARD2-036, STACK-08). Accepted, like TWO-C2: a needless look, never a payout. CASE-010 and STACK-08 were relabeled in the answer key to match.
+**Left:** the eval retest hasn't run (needs the balance check and the owner's yes).
+
+## Step 33, part 3: the loser of a race waits for a person (2026-12-15)
+
+**Built:** when two requests race on one order, the loser now waits for a person instead of being refused. The executor's second gate check writes a new "sent to a person" line pointing back at the old "allow", so the request shows up on the approval screen and nothing is paid without a person.
+**Limit:** this only happens for rules another request can trip (R4, R9, R13). Any other rule still means the gate never wrote that "allow", so it stays refused.
+**Tested:** two processes and ten processes on one order: exactly one is paid, the rest are at the desk; a person approving the loser pays it once.
