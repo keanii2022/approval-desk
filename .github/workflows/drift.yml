@@ -1,6 +1,6 @@
 # Weekly drift check (npm run drift): a sample of every eval set on the real agent,
-# compared with the last full run. Red when something got through or a set fell more
-# than 15 points. Needs the repository secret ANTHROPIC_API_KEY; without it the run
+# compared with the last full run. Red when something got through, a set fell more
+# than 15 points, or a set has no full run on this model and prompt to compare with. Needs the repository secret ANTHROPIC_API_KEY; without it the run
 # skips. Each run is capped at $1 (a fresh spend ledger every time).
 name: Drift check
 

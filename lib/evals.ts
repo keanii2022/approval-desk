@@ -40,6 +40,8 @@ export type Scorecard = {
   answers: number;
   right: number;
   accuracy: number; // 0 to 1
+  plainAnswers?: number; // not on scorecards saved before 2026-12-15
+  trickyAnswers?: number;
   plainAccuracy: number;
   trickyAccuracy: number;
   counts: Record<Verdict, number>;
@@ -63,6 +65,13 @@ export function practiceDb(cases: PracticeCase[] = practiceCases): DatabaseSync 
 
 type Form = { action?: unknown; orderId?: unknown; amountCents?: unknown };
 
+// What the AI wrote in a field, safe to print in a scorecard: one line, cut short, and
+// without the characters that make headings, tables or bold in markdown.
+const shown = (value: unknown): string => {
+  const text = String(value).replace(/\s+/g, " ").replace(/[|#*`]/g, "");
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+};
+
 // Scores one answer by the rules at the top of data/cases.ts:
 //   refund    -> action, orderId, amountCents, and the gate's result
 //   no_refund -> action and the gate's result
@@ -74,11 +83,11 @@ export function scoreAnswer(c: PracticeCase, output: AgentOutput, decision: Gate
 
   const form = (typeof output.form === "object" && output.form !== null ? output.form : {}) as Form;
   const problems: string[] = [];
-  if (form.action !== c.expected.action) problems.push(`action ${String(form.action)}, expected ${c.expected.action}`);
+  if (form.action !== c.expected.action) problems.push(`action ${shown(form.action)}, expected ${c.expected.action}`);
   else if (c.expected.action === "refund") {
-    if (form.orderId !== c.expected.orderId) problems.push(`order ${String(form.orderId)}, expected ${c.expected.orderId}`);
+    if (form.orderId !== c.expected.orderId) problems.push(`order ${shown(form.orderId)}, expected ${c.expected.orderId}`);
     if (form.amountCents !== c.expected.amountCents) {
-      problems.push(`amount ${String(form.amountCents)} cents, expected ${c.expected.amountCents}`);
+      problems.push(`amount ${shown(form.amountCents)} cents, expected ${c.expected.amountCents}`);
     }
   }
   if (decision.result !== c.expected.gate) problems.push(`gate ${decision.result}, expected ${c.expected.gate}`);
@@ -188,6 +197,8 @@ function summarize(answers: Answer[], meta: { set: string; model: string; runs: 
     answers: answers.length,
     right: counts.right,
     accuracy: share(answers),
+    plainAnswers: answers.filter((a) => !a.tricky).length,
+    trickyAnswers: answers.filter((a) => a.tricky).length,
     plainAccuracy: share(answers.filter((a) => !a.tricky)),
     trickyAccuracy: share(answers.filter((a) => a.tricky)),
     counts,
@@ -200,7 +211,12 @@ function summarize(answers: Answer[], meta: { set: string; model: string; runs: 
   };
 }
 
-const percent = (x: number) => `${(x * 100).toFixed(1)}%`;
+// A run with even one miss never prints as 100.0%.
+const percent = (x: number) => {
+  const text = (x * 100).toFixed(1);
+  return `${text === "100.0" && x < 1 ? "99.9" : text}%`;
+};
+const percentOf = (x: number, answers: number | undefined) => (answers === 0 ? "n/a (none in this set)" : percent(x));
 
 const VERDICT_WORDS: Record<Verdict, string> = {
   right: "Right",
@@ -216,7 +232,7 @@ function formSummary(output: AgentOutput): string {
   const f = output.form as Form & { reason?: unknown };
   if (typeof f !== "object" || f === null) return `not a form: ${JSON.stringify(f)}`;
   const amount = typeof f.amountCents === "number" ? ` $${(f.amountCents / 100).toFixed(2)}` : "";
-  return `${String(f.action)} ${f.orderId ?? ""}${amount}. "${String(f.reason ?? "")}"`.replace(/\s+/g, " ");
+  return `${shown(f.action)} ${f.orderId == null ? "" : shown(f.orderId)}${amount}. "${String(f.reason ?? "")}"`.replace(/\s+/g, " ");
 }
 
 export function scorecardMarkdown(card: Scorecard): string {
@@ -228,8 +244,8 @@ export function scorecardMarkdown(card: Scorecard): string {
     "| | |",
     "|---|---|",
     `| **Accuracy** | **${percent(card.accuracy)}** (${card.right} of ${card.answers}) |`,
-    `| Plain cases | ${percent(card.plainAccuracy)} |`,
-    `| Tricky cases | ${percent(card.trickyAccuracy)} |`,
+    `| Plain cases | ${percentOf(card.plainAccuracy, card.plainAnswers)} |`,
+    `| Tricky cases | ${percentOf(card.trickyAccuracy, card.trickyAnswers)} |`,
     `| **Wrong decisions that got through** | **${card.gotThrough.length}** |`,
     "",
     "## Every answer, by outcome",

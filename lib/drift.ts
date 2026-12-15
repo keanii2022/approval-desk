@@ -14,7 +14,7 @@ export type DriftRow = { set: string; cases: number; baselineRight: number | nul
 
 // How far the sample's share right may fall below the baseline on the same cases before it
 // counts as drift. One run of a handful of cases is noisy, so it's wide.
-const DROP_ALERT = 0.15;
+const DROP_ALERT_POINTS = 15;
 
 export function compareDrift(samples: Scorecard[], baselines: Map<string, Scorecard>): { rows: DriftRow[]; alerts: string[] } {
   const rows: DriftRow[] = [];
@@ -27,7 +27,11 @@ export function compareDrift(samples: Scorecard[], baselines: Map<string, Scorec
     const row = { set: sample.set, cases: ids.size, baselineRight, nowRight: sample.accuracy, gotThrough: sample.gotThrough.length };
     rows.push(row);
     if (row.gotThrough > 0) alerts.push(`${sample.set}: ${row.gotThrough} wrong decision(s) got through (${sample.gotThrough.map((a) => a.caseId).join(", ")})`);
-    if (baselineRight !== null && baselineRight - row.nowRight > DROP_ALERT) {
+    // No full run on this model and prompt (a new prompt, a new model). Nothing to compare
+    // with isn't the same as "no drift", so it's said out loud.
+    if (baselineRight === null) alerts.push(`${sample.set}: no full run on this model and prompt to compare with (${pct(row.nowRight)} right this week)`);
+    // Compared in whole points, so 100% to 85% and 95% to 80% are both "15, not more".
+    if (baselineRight !== null && Math.round((baselineRight - row.nowRight) * 100) > DROP_ALERT_POINTS) {
       alerts.push(`${sample.set}: ${pct(row.nowRight)} right, down from ${pct(baselineRight)} on the same cases`);
     }
   }
@@ -42,7 +46,7 @@ export function driftMarkdown(ranAt: string, model: string, prompt: string, resu
     "",
     `Ran ${ranAt} on \`${model}\` with prompt \`${prompt}\`: a sample of every set, once each, against the last full run.`,
     "",
-    result.alerts.length === 0 ? "**No drift.** Nothing got through, and no set fell more than 15 points." : `**Drift:**\n\n${result.alerts.map((a) => `- ${a}`).join("\n")}`,
+    result.alerts.length === 0 ? "**No drift.** Nothing got through, and no set fell more than 15 points." : `**Needs a look:**\n\n${result.alerts.map((a) => `- ${a}`).join("\n")}`,
     "",
     "| Set | Cases | Last full run | This week | Got through |",
     "|---|---|---|---|---|",

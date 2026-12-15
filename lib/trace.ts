@@ -134,7 +134,8 @@ export function summarizeTraces(dbs: DatabaseSync | DatabaseSync[]): TraceSummar
     for (const field of TOKEN_FIELDS) summary[field] += trace[field] ?? 0;
     totalMs += trace.durationMs;
     if (typeof trace.costUsd === "number") costMillionths += Math.round(trace.costUsd * 1_000_000);
-    else if (trace.costUsd === null) summary.unpricedCalls += 1;
+    // Tokens were billed but no cost is on record: unpriced, not free.
+    else if (trace.costUsd === null || trace.inputTokens !== undefined) summary.unpricedCalls += 1;
     summary.byVerdict[row.status === "ai_down" ? "ai_down" : row.result] += 1;
   }
   summary.costUsd = costMillionths / 1_000_000;

@@ -10,7 +10,7 @@ import { agentModel, askClaude } from "../lib/claude.ts";
 import { compareDrift, driftMarkdown, driftSample } from "../lib/drift.ts";
 import { runEvals, type Scorecard } from "../lib/evals.ts";
 import { promptVersion } from "../lib/prompt.ts";
-import { capSpend, projectedUsd, readLedger } from "../lib/spend.ts";
+import { capReached, capSpend, projectedUsd, readLedger } from "../lib/spend.ts";
 
 const model = agentModel();
 const prompt = promptVersion();
@@ -32,7 +32,7 @@ if (ledger.spentUsd + likely > ledger.capUsd) throw new Error(`Not started: like
 const ask = capSpend(askClaude, ledgerPath, ledger);
 const cards: Scorecard[] = [];
 for (const { set, cases } of samples) cards.push(await runEvals(ask, { model, set, runs: 1, cases }));
-if (ledger.spentUsd >= ledger.capUsd) {
+if (capReached(ledger)) {
   console.log("Stopped at the spend cap; no drift report saved.");
   process.exit(1);
 }
@@ -43,6 +43,6 @@ const folder = join("evals", "drift");
 if (!existsSync(folder)) mkdirSync(folder, { recursive: true });
 const file = join(folder, `${ranAt.slice(0, 10)}.md`);
 writeFileSync(file, driftMarkdown(ranAt, model, prompt, result));
-console.log(result.alerts.length === 0 ? "No drift." : `Drift:\n${result.alerts.join("\n")}`);
+console.log(result.alerts.length === 0 ? "No drift." : `Needs a look:\n${result.alerts.join("\n")}`);
 console.log(`Saved ${file}  |  ${calls} calls, spent so far $${ledger.spentUsd.toFixed(2)} of $${ledger.capUsd.toFixed(2)}`);
 process.exit(result.alerts.length === 0 ? 0 : 1);

@@ -17,6 +17,7 @@ import {
   type ScorecardRow,
   type ShopTotals,
 } from "../../lib/dashboard.ts";
+import { agentModel } from "../../lib/claude.ts";
 import { dollars } from "../../lib/money.ts";
 import { promptVersion } from "../../lib/prompt.ts";
 import { readVisitorId, VISITOR_COOKIE } from "../../lib/visitor.ts";
@@ -61,7 +62,7 @@ export default async function DashboardPage() {
   const shipping = promptVersion();
   // The newest run on the prompt that ships; runs on prompts that were tried and rejected don't count.
   const latest = cards.find((c) => c.prompt === shipping) ?? cards.find((c) => c.prompt === null) ?? cards[0];
-  const desk = deskLoad(cards, shipping);
+  const desk = deskLoad(cards, shipping, agentModel());
 
   return (
     <main className="approvals dashboard">

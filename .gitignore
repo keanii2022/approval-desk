@@ -35,3 +35,4 @@ playwright-report/
 
 # Eval spending ledger (lib/spend.ts), local to this machine
 data/spend-ledger.json
+data/spend-ledger.json.tmp

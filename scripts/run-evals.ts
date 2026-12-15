@@ -17,7 +17,7 @@ import { SETS } from "../data/sets.ts";
 import { agentModel, askClaude } from "../lib/claude.ts";
 import { runEvals, scorecardMarkdown } from "../lib/evals.ts";
 import { promptVersion } from "../lib/prompt.ts";
-import { capSpend, projectedUsd, readLedger } from "../lib/spend.ts";
+import { capReached, capSpend, projectedUsd, readLedger } from "../lib/spend.ts";
 
 
 const args = process.argv.slice(2);
@@ -53,7 +53,7 @@ const card = await runEvals(capSpend(askClaude, LEDGER, ledger), {
   },
 });
 
-if (ledger.spentUsd >= ledger.capUsd) {
+if (capReached(ledger)) {
   console.log(`Stopped at the spend cap ($${ledger.spentUsd.toFixed(2)}); the scorecard isn't saved because the last answers never reached the AI.`);
   process.exit(1);
 }

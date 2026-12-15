@@ -55,13 +55,13 @@ export async function processRequest(
 
   if (!db.prepare("SELECT 1 FROM inbox WHERE id = ?").get(requestId)) return { outcome: "unknown_request" };
 
-  let earlier: LogEntry | undefined;
+  let earlier: LogEntry[];
   try {
-    earlier = firstGateLine(db, requestId);
+    earlier = readEntries(db, requestId);
   } catch (error) {
     return { outcome: "not_recorded", because: message(error) };
   }
-  if (earlier) return resume(db, earlier, now ?? utcNow());
+  if (earlier.some((line) => line.kind === "gate_decision")) return resume(db, earlier, now ?? utcNow());
 
   const { output, trace } = await runAgentTraced(db, requestId, askModel);
   const at = now ?? utcNow();
@@ -91,23 +91,33 @@ export async function processRequest(
 
 // The request already has a gate line. If the gate allowed it and nothing was
 // paid or refused afterwards, it was interrupted: hand it to the executor again.
-function resume(db: DatabaseSync, gateLine: LogEntry, now: string): PipelineResult {
-  const stored = gateLine.details as Partial<GateDecisionDetails> | null;
-  if (stored?.decision?.result !== "allow") return { outcome: "already_processed", gateEntryId: gateLine.id };
+// A race loser has two or more gate lines (see requeue). The newest is the one that
+// counts: each older one carries its own refusal.
+function resume(db: DatabaseSync, lines: LogEntry[], now: string): PipelineResult {
+  const gateLines = lines.filter((line) => line.kind === "gate_decision");
+  const first = gateLines[0];
+  const newest = gateLines[gateLines.length - 1];
+  const stored = newest.details as Partial<GateDecisionDetails> | null;
+  if (stored?.decision?.result !== "allow") return { outcome: "already_processed", gateEntryId: first.id };
 
-  const settled = readEntries(db, gateLine.requestId).some(
-    (line) => line.kind === "refund_done" || line.kind === "refund_refused",
+  const settled = lines.some(
+    (line) => line.kind === "refund_done" || (line.kind === "refund_refused" && line.refersTo === newest.id),
   );
-  if (settled) return { outcome: "already_processed", gateEntryId: gateLine.id };
-  return pay(db, gateLine.id, now);
+  if (settled) return { outcome: "already_processed", gateEntryId: first.id };
+  return pay(db, newest.id, now);
 }
 
+// Losing the race again after a requeue means yet another request slipped in between the
+// gate's second look and the payment. Each loss is requeued so it ends at the human desk;
+// the count only stops a loop that could otherwise never end.
+const MAX_REQUEUES = 3;
+
 // Hands a gate "allow" line to the executor, and writes down a refusal.
-function pay(db: DatabaseSync, gateEntryId: number, now: string, requeued = false): PipelineResult {
+function pay(db: DatabaseSync, gateEntryId: number, now: string, requeuesLeft = MAX_REQUEUES): PipelineResult {
   const paid = executeRefund(db, gateEntryId, now);
   if (paid.result === "done") return { outcome: "paid", gateEntryId, refundId: paid.refundId };
   if (paid.because === "nothing_to_pay") return { outcome: "nothing_to_pay", gateEntryId };
-  if (paid.because === "needs_human" && !requeued) return requeue(db, gateEntryId, now);
+  if (paid.because === "needs_human" && requeuesLeft > 0) return requeue(db, gateEntryId, now, requeuesLeft - 1);
 
   let refusalLogged = true;
   try {
@@ -122,7 +132,7 @@ function pay(db: DatabaseSync, gateEntryId: number, now: string, requeued = fals
 // moment), so by payment time a rule such as R9 sends this one to a person. The customer
 // shouldn't have to write again: the refusal is written down and the gate decides once more,
 // on the same answer, in one locked save. That second gate line is what waits at the human desk.
-function requeue(db: DatabaseSync, gateEntryId: number, now: string): PipelineResult {
+function requeue(db: DatabaseSync, gateEntryId: number, now: string, requeuesLeft: number): PipelineResult {
   let again;
   try {
     db.exec("BEGIN IMMEDIATE");
@@ -146,8 +156,8 @@ function requeue(db: DatabaseSync, gateEntryId: number, now: string): PipelineRe
   if (decision.result === "send_to_human") return { outcome: "waiting_for_human", gateEntryId: entryId, rules: decision.rules };
   if (decision.result === "block") return { outcome: "blocked", gateEntryId: entryId, rules: decision.rules };
   // What stood in the way cleared in the meantime (a person rejected the other request, say).
-  // One more try, and if it's refused again it stays refused.
-  return pay(db, entryId, now, true);
+  // Try again; a loss this time is requeued the same way.
+  return pay(db, entryId, now, requeuesLeft);
 }
 
 function firstGateLine(db: DatabaseSync, requestId: string): LogEntry | undefined {

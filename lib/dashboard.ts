@@ -156,9 +156,12 @@ export function scorecards(folder = join(process.cwd(), "evals")): ScorecardRow[
 // scorecard of each set on the given prompt. An answer sent for two rules counts for both.
 // At the desk, a "right" answer was correct and only needed a look; any other verdict is a
 // wrong form that a reviewer who approves everything would let through.
-export function deskLoad(cards: ScorecardRow[], prompt: string): DeskLoad {
+// model: when given, only runs on that model count, so a test run on a cheaper model
+// doesn't replace the shipping model's numbers.
+export function deskLoad(cards: ScorecardRow[], prompt: string, model?: string): DeskLoad {
   const newest = new Map<string, ScorecardRow>();
   for (const c of cards) {
+    if (model !== undefined && c.model !== model) continue;
     if (c.prompt !== prompt || !c.decisions || c.set.endsWith("(some cases)")) continue;
     const seen = newest.get(c.set);
     if (!seen || c.ranAt > seen.ranAt) newest.set(c.set, c);
