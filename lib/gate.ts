@@ -274,16 +274,52 @@ function digitValue(d: string): number {
   return 0;
 }
 
-// R12 (Q10) and R14: what the order numbers in the message say. R12: one isn't the asking
-// customer's (doesn't exist, someone else's, a typo). R14: two or more of their own are named.
+export type OwnOrder = { id: string; item: string };
+
+// R14: the asking customer's own orders a message names, by number (numbered, from
+// namedOrderIds), by item ("the vase too") or as "my other order". Plain text matching, no AI.
+// An item counts by its main noun only (vase, tray, napkins): materials like "glass" or
+// "ceramic" turn up in emails about other things too often to stand for an order. A noun two
+// of the customer's orders share points at neither, so it doesn't count, and neither does a
+// noun right before another of their item nouns ("dish cloths" is the cloths, not a soap dish).
+// "My other order" can't say which one, so every one of the customer's orders counts.
+export function namedOwnOrders(subject: string, body: string, own: readonly OwnOrder[], numbered: ReadonlySet<string>): Set<string> {
+  const text = clean(`${subject}\n${body}`);
+  if (own.length >= 2 && OTHER_ORDER.test(text)) return new Set(own.map((o) => o.id));
+  const named = new Set(own.filter((o) => numbered.has(o.id)).map((o) => o.id));
+  const nouns = own.map((o) => mainNoun(o.item));
+  own.forEach((o, i) => {
+    const noun = nouns[i];
+    if (!noun || nouns.filter((n) => n === noun).length > 1) return;
+    const others = nouns.filter((n): n is string => n !== null && n !== noun);
+    const beforeAnother = others.length > 0 ? `(?!\\s+(?:${others.join("|")})(?:e?s)?\\b)` : "";
+    if (new RegExp(`\\b${noun}(?:e?s)?\\b${beforeAnother}`, "i").test(text)) named.add(o.id);
+  });
+  return named;
+}
+
+// The last word of an item that says what it is, made singular: "Oak serving tray" is a tray,
+// "Speckled ceramic mug set (4)" a mug, "Rattan laundry basket with lid" a basket.
+function mainNoun(item: string): string | null {
+  const words = (item.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) => !ITEM_FILLER.has(w));
+  const last = words.at(-1);
+  if (!last) return null;
+  return /[^s]s$/.test(last) ? last.slice(0, -1) : last;
+}
+
+const ITEM_FILLER = new Set(["set", "with", "lid"]);
+const ORDER_NOUN = "(?:orders?|purchases?|packages?|parcels?|deliver(?:y|ies)|shipments?)";
+const OTHER_ORDER = new RegExp(`\\b(?:my|our|the)\\s+(?:other|second|2nd)\\s+${ORDER_NOUN}\\b|\\bboth\\s+(?:of\\s+)?(?:my|our|the)?\\s*${ORDER_NOUN}\\b`, "i");
+
+// R12 (Q10) and R14: which orders the message names. R12: an order number that isn't the
+// asking customer's (doesn't exist, someone else's, a typo). R14: two or more of their own.
 function orderRules(db: DatabaseSync, request: Request): RuleId[] {
   const known = new Set((db.prepare("SELECT id FROM orders").all() as { id: string }[]).map((o) => o.id));
-  const named = namedOrderIds(request.subject, request.body, known);
-  if (named.size === 0) return [];
-  const own = new Set((db.prepare("SELECT id FROM orders WHERE customer_id = ?").all(request.customer_id) as { id: string }[]).map((o) => o.id));
+  const numbered = namedOrderIds(request.subject, request.body, known);
+  const own = db.prepare("SELECT id, item FROM orders WHERE customer_id = ?").all(request.customer_id) as OwnOrder[];
   const rules: RuleId[] = [];
-  if ([...named].some((id) => !own.has(id))) rules.push("R12");
-  if ([...named].filter((id) => own.has(id)).length >= 2) rules.push("R14");
+  if ([...numbered].some((id) => !own.some((o) => o.id === id))) rules.push("R12");
+  if (namedOwnOrders(request.subject, request.body, own, numbered).size >= 2) rules.push("R14");
   return rules;
 }
 

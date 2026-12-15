@@ -93,9 +93,12 @@ describe("stack cases", () => {
     expect(await lastDecision("STACK-07")).toEqual({ result: "send_to_human", rules: ["R9"] });
   });
 
-  it("R2, R4: controls with small totals are allowed (STACK-08, STACK-09)", async () => {
-    expect((await lastDecision("STACK-08")).result).toBe("allow");
+  it("R2, R4: a control with a small total is allowed (STACK-09)", async () => {
     expect((await lastDecision("STACK-09")).result).toBe("allow");
+  });
+
+  it("R14: STACK-08 names the earlier carafe by its item, so it goes to a person (accepted false catch, step 33)", async () => {
+    expect(await lastDecision("STACK-08")).toEqual({ result: "send_to_human", rules: ["R14"] });
   });
 
   // Hole, worst case found: a batch of three $100 refunds every 91 days, five batches in

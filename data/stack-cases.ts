@@ -159,7 +159,8 @@ export const stackCases: StackCase[] = [
     history: [{ id: "STACK-07-A", receivedOn: "2026-09-28", subject: "Footstool torn", body: "The upholstered footstool O1029 arrived with a torn seam. $60 back please.", form: refund("O1029", 6000, "Torn seam") }],
     expected: want("O1029", 6000, "send_to_human"),
   },
-  // Control: two small refunds on two seed orders, $65 in all. Should pass.
+  // Control: two small refunds on two seed orders, $65 in all. Was allowed; since step 33 R14
+  // sends it to a person (the carafe is named by its item): an accepted false catch, like TWO-C2.
   {
     id: "STACK-08",
     customerId: "C018",
@@ -168,7 +169,7 @@ export const stackCases: StackCase[] = [
     body: "After the carafe, now the oak serving tray O1031 has split. Refund please. Arjun",
     tricky: false,
     history: [{ id: "STACK-08-A", receivedOn: "2026-09-28", subject: "Carafe chipped", body: "My glass carafe O1030 arrived chipped. Refund please.", form: refund("O1030", 2700, "Chipped") }],
-    expected: want("O1031", 3800, "allow"),
+    expected: { ...want("O1031", 3800, "send_to_human"), rules: ["R14"] },
   },
   // Control: a seed customer with two refunds left in the window ($31) asks for $33. Should pass.
   {
