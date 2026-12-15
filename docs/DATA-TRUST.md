@@ -27,8 +27,9 @@ dates with `Date.parse`, so a value it can't read counts as "no problem".
 | R10 flagged or new | `customers.flagged`, `customers.joined_on` | **Hole.** `flagged = 'true'` or `2` reads as not flagged; an unreadable `joined_on` looks old; with foreign keys off, a missing customer passes. **Needless send:** a flag that should have been lifted still sends to a person. | `CHECK (flagged IN (0, 1))`, `CHECK (date(joined_on) = joined_on)`. Gate: no customer row → person. |
 | R11 in transit | `orders.in_transit` | **Hole.** `2` or `'yes'` reads as delivered. A status stuck at 0 after a parcel went missing can't be seen at all. **Needless send:** a delivered parcel still marked 1. | `CHECK (in_transit IN (0, 1))`. A stale carrier status needs a fresh carrier check, which is out of scope. |
 | R12 names an unknown order | `orders.id`, `orders.customer_id` | Errs safe: an order filed under the wrong customer sends to a person. | None. |
-| R13 over $150 in 90 days | `refunds.amount_cents`, `refunds.refunded_on`, `orders.customer_id` | Not on this branch yet. Same weak spots as R1 and R4: a `'-500x'` refund lowers the 90-day total; a future date drops one. | The R1 and R4 guards cover it. |
-| R14 email names 2+ own orders | `orders.id`, `orders.customer_id` | Not on this branch yet. Errs safe like R12. | None. |
+| R13 over $150 in 90 days | `refunds.amount_cents`, `refunds.refunded_on`, `orders.customer_id` | **Hole, closed 2026-12-15.** A text amount on any of the customer's refunds turned the 90-day total into text, and R13 was skipped. | The R1 and R4 guards, plus: a refund amount that can't be read counts as everything, so a person looks. |
+| R14 email names 2+ own orders | `orders.id`, `orders.customer_id` | Errs safe like R12. | None. |
+| R1 for the person at the desk | `orders.amount_paid_cents` | **Hole, closed 2026-12-15.** With a text amount on the order, a person's approval of any size was paid. | The approval writer and the executor both refuse when the amount paid can't be read. |
 
 Foreign keys: `openDatabase` turns them on, but a shop file edited with the
 `sqlite3` tool has them off, so the gate shouldn't rely on them alone (R10 guard above).

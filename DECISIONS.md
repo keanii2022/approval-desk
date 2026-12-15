@@ -388,3 +388,22 @@ Template:
 **Built:** `npm run hub:decide -- '<json>'`, a one-shot command agent-hub runs to carry the owner's decision in (`{requestId, choice: "approve"|"reject", note?}`). It goes through the approval screen's own code (`approveAndPay`, `rejectRequest`), so the same rules, logbook lines and executor apply. It prints one line: `{accepted, reason}`.
 **Calls:** a yes from the hub means the order and amount the agent suggested; a request with no suggestion (the AI was down) has to be decided on the approval screen. Only the shop's own requests can be decided, never a visitor's try. A printed answer, yes or no, exits 0; no database or a crash exits 1, which the hub reads as its door being down. `APPROVAL_DESK_DB` picks the database, as everywhere else.
 **Not changed:** the approval rules, the screen, the logbook.
+
+## Improvement round: break it, fix it (2026-12-15, branch meta/approval-desk-next)
+
+**Built:** step 33 part 3. The loser of a two-process race used to be refused, so the customer had to write again. Now the executor says "needs a person", the pipeline writes the refusal down and has the gate decide again on the same answer, and that second gate line waits at the human desk. A request can now have two gate lines; the latest one is where it stands.
+**Broken, then fixed (no AI calls):**
+- R12/R14 scan: 15 more spellings of an order number got a refund paid with no person (en and em dashes, "O/1002", "O(1002)", blank filler characters, four more look-alike O's, "№1002", "order ID 1002", "order nr 1002"). All read as the number now.
+- The scan took about 2 seconds on a message of "O" plus 2,000 spaces, and far longer on bigger ones. Blanks are collapsed first; 100,000 take milliseconds.
+- R13 was skipped when one of the customer's refunds had a text amount. It now counts as everything, like R1's sum.
+- R1 for the person at the desk: with a text amount on the order, an approval of any size was paid. The approval writer and the executor refuse it.
+- A refund ID at the database's largest number stopped every later payment. It's left out of the numbering.
+- One waiting line whose Inbox row was gone crashed the approval screen and the hub door. It's skipped.
+- 200 visits with no cookie pushed out the copies of people using the site. A copy used in the last hour is never removed; when all 200 are that fresh, a newcomer is told the demo is full.
+- A refund reason with a line break could add a fake order line to that customer's next prompt. Reasons are flattened to one line.
+- The eval spending cap switched itself off after one cost that wasn't a number.
+- A message or name of only invisible characters was accepted. `TRY_ENABLED=false`, `0` or `no` now switch tries off, like `off`.
+**Calls:** scan changes make R12 and R14 catch more, never less, so they're treated like the earlier "stricter scan" and not as a rule change. Words a visitor sees: "The demo is full right now. Give it a few minutes and try again." and "Something went wrong on our side. Nothing was paid. Try again in a moment."
+**Measured, not shipped:** matching item names for R14 (step 33 part 1) catches both item-only misses (TWO-06, TWO-08) for 3 needless looks in 306 cases; "my other order" (TWO-04) stays open. It changes a hard rule, so it waits for the owner.
+**Left open:** the network limit trusts the first address in the forwarding header, which a visitor can fake (the shared daily cap still holds); it needs a look at what the host really sends. Six spellings stay with the agent ("O1OO2", "Ol002", "O1 002", "O1.002", "REFUNDO1002", "refundo1002"), on record as expected fails.
+**Not run:** the build and the browser tests (this worktree has no installed packages of its own), and anything paid.

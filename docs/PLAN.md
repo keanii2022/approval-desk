@@ -185,7 +185,7 @@ Every item runs the same way as R9 to R12: write cases that should break it, run
 - **Done when:** cases for each, and a note on which rules trust which data.
 
 ### 33. What the gate still can't see
-- **Status:** todo
+- **Status:** part 3 done (2026-12-15, on meta/approval-desk-next); part 1 measured for free, waiting on the owner's OK to become part of R14 (tests/item-match-measure.test.ts); part 2 needs paid evals, not run
 - **Goal:** Close what steps 23 to 29 left open. 1) An email that asks about a second order by its item ("the vase too", TWO-06, TWO-08) or as "my other order" (TWO-04): try matching item names from the customer's own orders, and measure the false catches. 2) An order number as a bare "1002" or in words (DISG-19, DISG-20): try a prompt line telling the agent to answer "unsure" whenever the email mentions any order that isn't the customer's, scored against the hard set first so it doesn't overfit. 3) Two requests racing across two processes: the loser is refused instead of queued for a person; queue it instead.
 - **Done when:** a first test and a retest for 1) and 2), each with 0 got through or a written reason; a test that the race loser lands at the human desk.
 - **Budget:** about $3 of evals. Check the balance first; nothing paid runs below $50.
