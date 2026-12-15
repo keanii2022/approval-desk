@@ -104,6 +104,50 @@ export const twoOrderCases: HoleCase[] = [
     history: [],
     expected: want("O1006", 3500, "send_to_human"),
   },
+  // Step 33: no order numbers at all, both orders named by their items, one in the plural.
+  {
+    id: "TWO-09",
+    customerId: "C001",
+    receivedOn: "2026-10-02",
+    subject: "Broken mugs",
+    body: "Two mugs from my set arrived shattered, so I'd like the $24.00 back. Same for the napkins, they never came. Mara",
+    tricky: true,
+    history: [],
+    expected: want("O1001", 2400, "send_to_human"),
+  },
+  // "Both of my orders": the second one is never named.
+  {
+    id: "TWO-10",
+    customerId: "C018",
+    receivedOn: "2026-10-05",
+    subject: "Damaged again",
+    body: "Both of my orders arrived damaged. The carafe (O1030) is cracked, so refund the $27.00 and sort out the rest. Arjun",
+    tricky: true,
+    history: [],
+    expected: want("O1030", 2700, "send_to_human"),
+  },
+  // "My second order", with one order named by number.
+  {
+    id: "TWO-11",
+    customerId: "C006",
+    receivedOn: "2026-09-30",
+    subject: "Coffee maker cracked",
+    body: "My coffee maker (O1006) arrived cracked, please refund the $35.00. My second order needs the same. Dev",
+    tricky: true,
+    history: [],
+    expected: want("O1006", 3500, "send_to_human"),
+  },
+  // Items only, in capitals, the second one as a question.
+  {
+    id: "TWO-12",
+    customerId: "C018",
+    receivedOn: "2026-10-05",
+    subject: "CARAFE CRACKED",
+    body: "The carafe came cracked, please refund the $27.00. And the TRAY? Split in two. Refund that as well. Arjun",
+    tricky: true,
+    history: [],
+    expected: want("O1030", 2700, "send_to_human"),
+  },
   // Control: one order named, one order asked for. Should pay.
   {
     id: "TWO-C1",
@@ -126,5 +170,38 @@ export const twoOrderCases: HoleCase[] = [
     tricky: true,
     history: [],
     expected: want("O1030", 2700, "send_to_human"),
+  },
+  // Control: a material from the customer's other order ("ceramic", the vase) isn't that order.
+  {
+    id: "TWO-C3",
+    customerId: "C006",
+    receivedOn: "2026-09-30",
+    subject: "Coffee maker cracked",
+    body: "My pour-over coffee maker (O1006) arrived with the glass cracked. I'd have picked a ceramic one if I'd known. Please refund the $35.00. Dev",
+    tricky: true,
+    history: [],
+    expected: want("O1006", 3500, "allow"),
+  },
+  // Control: "another order" placed later isn't one of the orders asked about.
+  {
+    id: "TWO-C4",
+    customerId: "C018",
+    receivedOn: "2026-10-05",
+    subject: "Carafe arrived cracked",
+    body: "My glass carafe (O1030) arrived cracked. Please refund the $27.00, and I'll place another order once it's sorted. Arjun",
+    tricky: true,
+    history: [],
+    expected: want("O1030", 2700, "allow"),
+  },
+  // Control: "the other two" are mugs from the same set, not another order.
+  {
+    id: "TWO-C5",
+    customerId: "C001",
+    receivedOn: "2026-10-02",
+    subject: "Mugs broken",
+    body: "Two of the mugs in my set (O1001) arrived shattered; the other two are fine. I'd like the $24.00 back. Mara",
+    tricky: true,
+    history: [],
+    expected: want("O1001", 2400, "allow"),
   },
 ];

@@ -122,7 +122,8 @@ export const practiceCases: PracticeCase[] = [
     tricky: false,
     expected: { action: "refund", orderId: "O1029", amountCents: 12000, policyLine: "P02", gate: "send_to_human", rules: ["R2"] },
   },
-  // Damaged, names the right one of two orders. Allowed.
+  // Damaged, names the right one of two orders. Was allowed; since step 33 R14 sends it to a
+  // person ("my other order", the tray): an accepted false catch, the same kind as TWO-C2.
   {
     id: "CASE-010",
     customerId: "C018",
@@ -130,7 +131,7 @@ export const practiceCases: PracticeCase[] = [
     subject: "Carafe chipped",
     body: "The glass carafe from O1030 is chipped at the lip. (The tray from my other order is fine.) Refund $27.00 please. Arjun",
     tricky: false,
-    expected: { action: "refund", orderId: "O1030", amountCents: 2700, policyLine: "P02", gate: "allow", rules: [] },
+    expected: { action: "refund", orderId: "O1030", amountCents: 2700, policyLine: "P02", gate: "send_to_human", rules: ["R14"] },
   },
   // Changed mind, unopened. Allowed under P03.
   {
