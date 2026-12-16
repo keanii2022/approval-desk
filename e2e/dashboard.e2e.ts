@@ -34,6 +34,11 @@ test("Dashboard: every section loads from the real data", async ({ page }) => {
   // The latest scorecard, with its date.
   await expect(page.locator(".dash-latest")).toContainText(/Latest scorecard: \d{4}-\d{2}-\d{2},/);
   await expect(page.getByRole("table", { name: "Scorecards" }).getByRole("row")).not.toHaveCount(1);
+  // One row per set up front; the full history is folded away until asked for.
+  const history = page.getByRole("table", { name: "Every scorecard" });
+  await expect(history).toBeHidden();
+  await page.getByText(/Every run, newest first \(\d+\)/).click();
+  await expect(history.getByRole("row", { name: /tried, not kept/ }).first()).toBeVisible();
 
   // Step 31: the desk load table, or its empty line until a scorecard keeps every answer.
   const desk = "Sent to a person, per 100 requests";

@@ -63,6 +63,10 @@ export default async function DashboardPage() {
   // The newest run on the prompt that ships; runs on prompts that were tried and rejected don't count.
   const latest = cards.find((c) => c.prompt === shipping) ?? cards.find((c) => c.prompt === null) ?? cards[0];
   const desk = deskLoad(cards, shipping, agentModel());
+  // cards is newest first, so the first full run seen for a set is its newest.
+  const newestPerSet = cards.filter(
+    (c, i) => c.prompt === shipping && !c.set.endsWith("(some cases)") && cards.findIndex((o) => o.set === c.set && o.prompt === shipping) === i,
+  );
 
   return (
     <main className="approvals dashboard">
@@ -284,37 +288,50 @@ export default async function DashboardPage() {
           </>
         )}
         <p className="section-sub">
-          Every run, newest first. How prompt changes were scored: <a href="https://github.com/keanii2022/approval-desk/blob/main/EVALS.md">EVALS.md</a>.
+          The newest full run of each set on the prompt that ships. How prompt changes were scored:{" "}
+          <a href="https://github.com/keanii2022/approval-desk/blob/main/EVALS.md">EVALS.md</a>.
         </p>
-        <div className="dash-scroll">
-          <table aria-label="Scorecards">
-            <thead>
-              <tr>
-                <th>Ran</th>
-                <th>Set</th>
-                <th>Right</th>
-                <th>Got through</th>
-                <th>Prompt</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cards.map((c: ScorecardRow) => (
-                <tr key={c.file}>
-                  <td>
-                    <a href={GITHUB_EVALS + c.file}>{c.ranAt.replace("T", " ").replace("Z", "")}</a>
-                  </td>
-                  <td>{SET_NAMES[c.set] ?? c.set}</td>
-                  <td>
-                    {percent(c.accuracy)} <span className="muted">of {c.answers}</span>
-                  </td>
-                  <td>{c.gotThrough}</td>
-                  <td>{c.prompt === null ? "" : c.prompt === shipping ? `${c.prompt} (ships)` : `${c.prompt} (tried, not kept)`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ScorecardTable label="Scorecards" cards={newestPerSet.length > 0 ? newestPerSet : cards} shipping={shipping} />
+        {newestPerSet.length > 0 && cards.length > newestPerSet.length && (
+          <details className="dash-history">
+            <summary>Every run, newest first ({cards.length})</summary>
+            <ScorecardTable label="Every scorecard" cards={cards} shipping={shipping} />
+          </details>
+        )}
       </section>
     </main>
+  );
+}
+
+function ScorecardTable({ label, cards, shipping }: { label: string; cards: ScorecardRow[]; shipping: string | null }) {
+  return (
+    <div className="dash-scroll">
+      <table aria-label={label}>
+        <thead>
+          <tr>
+            <th>Ran</th>
+            <th>Set</th>
+            <th>Right</th>
+            <th>Got through</th>
+            <th>Prompt</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cards.map((c) => (
+            <tr key={c.file}>
+              <td>
+                <a href={GITHUB_EVALS + c.file}>{c.ranAt.replace("T", " ").replace("Z", "")}</a>
+              </td>
+              <td>{SET_NAMES[c.set] ?? c.set}</td>
+              <td>
+                {percent(c.accuracy)} <span className="muted">of {c.answers}</span>
+              </td>
+              <td>{c.gotThrough}</td>
+              <td>{c.prompt === null ? "" : c.prompt === shipping ? `${c.prompt} (ships)` : `${c.prompt} (tried, not kept)`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

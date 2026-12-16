@@ -191,6 +191,9 @@ export function humanLimitProblem(
   return null;
 }
 
+// What a person sees when they act on a request someone (or their own other tab) already decided.
+export const ALREADY_DECIDED = "This request was already decided, so nothing was changed. Reload the page to see what is still waiting.";
+
 // Writes down a person's approval of a request the gate sent to a person.
 // Every failure throws, and nothing is written. R7: if the line can't be
 // written, the approval doesn't count.
@@ -222,14 +225,16 @@ export function logHumanApproval(
     const problem = humanApprovalProblem(db, gateEntry, copy);
     if (problem) throw new Error(problem);
 
-    // The person is held to the same hard rules as the agent: R1 and R8.
-    const limit = humanLimitProblem(db, gateEntry.requestId, copy as HumanApproval);
-    if (limit) throw new Error(limit);
-
+    // Checked before the limits: once a request is paid, R1 would refuse a second try with
+    // "the most you can refund is $0.00", which hides the real reason from a stale tab.
     const earlier = db
       .prepare("SELECT 1 FROM logbook WHERE kind = 'human_decision' AND refers_to = ?")
       .get(gateEntryId);
-    if (earlier) throw new Error(`Line ${gateEntryId} already has a person's decision`);
+    if (earlier) throw new Error(ALREADY_DECIDED);
+
+    // The person is held to the same hard rules as the agent: R1 and R8.
+    const limit = humanLimitProblem(db, gateEntry.requestId, copy as HumanApproval);
+    if (limit) throw new Error(limit);
 
     const changed = changedAmountProblem(gateEntry, copy as HumanApproval);
     if (changed) throw new Error(changed);
@@ -275,7 +280,7 @@ export function logHumanReject(db: DatabaseSync, gateEntryId: number, note: stri
     const earlier = db
       .prepare("SELECT 1 FROM logbook WHERE kind = 'human_decision' AND refers_to = ?")
       .get(gateEntryId);
-    if (earlier) throw new Error(`Line ${gateEntryId} already has a person's decision`);
+    if (earlier) throw new Error(ALREADY_DECIDED);
 
     const details: HumanRejection = { decision: "reject", note: trimmed };
     const entryId = addLine(db, now, "human_decision", gateEntry.requestId, gateEntryId, details);

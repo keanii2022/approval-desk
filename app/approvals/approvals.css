@@ -157,6 +157,8 @@ main.approvals {
 .approvals .dash-stats li { background: var(--card); border: 2px solid var(--deep); padding: 0.5rem 0.8rem; color: var(--muted); }
 .approvals .dash-stats strong { color: var(--accent); font-size: 1.15rem; margin-right: 0.25rem; }
 .approvals .dash-scroll { overflow-x: auto; }
+.approvals .dash-history { margin-top: 1rem; }
+.approvals .dash-history summary { cursor: pointer; padding: 0.6rem 0.8rem; background: var(--card); border: 2px solid var(--deep); font-weight: 700; }
 .approvals .dash-wrap { white-space: normal; min-width: 16rem; }
 .approvals .dash-latest { background: var(--card); border: 2px solid var(--deep); padding: 0.6rem 0.8rem; }
 .approvals .dashboard section, .approvals.dashboard section { scroll-margin-top: 3.5rem; }

@@ -210,9 +210,7 @@ describe("logbook: a person's approval", () => {
     const { entryId } = logGateDecision(db, "REQ-002", refund("O1002", 15000), NOW);
     logHumanApproval(db, entryId, approve("O1002", 15000), NOW);
 
-    expect(() => logHumanApproval(db, entryId, approve("O1002", 12000), NOW)).toThrow(
-      `Line ${entryId} already has a person's decision`,
-    );
+    expect(() => logHumanApproval(db, entryId, approve("O1002", 12000), NOW)).toThrow("already decided");
     expect(linesOf(db, "human_decision")).toHaveLength(1);
   });
 
