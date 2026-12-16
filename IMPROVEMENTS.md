@@ -75,3 +75,30 @@ Nothing deleted, same as round 1.
 - Don't add: a signed or hash-chained logbook. I looked at it this round. Without a secret key it stops nothing, and with one it's a new part to explain. The note in round 1 is enough.
 - Stop break rounds on this project after this one. Two rounds found about 40 holes, but this round's were mostly in tooling, not in refunds. The next thing worth showing is Stage 2.
 - The cut list from round 1 still stands (20 `-partial` scorecards, prototypes/village if replaced, tests/sample.test.ts, a shorter README front page). One more: the four `break-*` test files are named after a date, which doesn't tell a reader what they test. Once you've read them, fold each test into the file for the part it covers.
+
+## 2026-12-15, round 3
+
+Third round the same day. Nothing pushed; main untouched. All free: no AI calls.
+
+**What changed**
+- The build and the browser tests finally ran on this branch, and pass. Rounds 1 and 2 couldn't run them; a small config fix lets a worktree borrow the main copy's packages. So the "run it before merging" warning from both earlier rounds is cleared: 737 tests, the build and 45 browser tests, all green.
+- Looked at every screen at phone and desktop size, then a breaker went at the app the way a person would: two tabs, double clicks, the back button, reload mid-story, keyboard only, pasted junk. 18 new browser tests.
+- Money held every time. One real problem: approve a request in one tab, then act on it in an old tab, and the old tab said "the most you can refund is $0.00" or "Line 1 already has a person's decision". Now it says the request was already decided and nothing changed.
+- Dashboard: the eval section listed every run ever, 60-odd rows, a long scroll on a phone. It now shows the newest run of each set, with the full history one click away.
+
+**Why**
+The earlier rounds covered the rules and the numbers in code. Nobody had used the thing in a browser on this branch, and that's how you and any visitor judge it.
+
+**What was cut**
+Nothing deleted. The dashboard run list is folded, not removed.
+
+**Skipped, needs the owner**
+- Browser tests on GitHub. I can't push, so I can't see it go green there, and a red X on a public repo is worse than no check. Try it on a branch after merging.
+- Everything still open from rounds 1 and 2: item matching for R14, step 33 part 2 ($3), reseed keeping the old logbook, the field and amount runs ($1), the network limit, the drift secret.
+
+**Suggestions**
+- Merge this branch. Three rounds are stacked on it and all of it is now tested end to end. Each further round makes it harder to review.
+- This was the last useful break round. Round 1 found 20-odd holes, round 2 found 17, this one found 1, and it was wording. Next thing worth your time is the yes/no on item matching, then Stage 2.
+- Add next, small: on a phone the dashboard's Customers and Orders tables are still about 60 rows of scrolling before the human desk. The same fold would fit: keep the totals, fold the tables.
+- Add next, small: how many tries a visitor has left only shows inside the Inbox. One line under "The Inbox" on the front page would tell them before they open it.
+- The cut list from rounds 1 and 2 still stands (20 `-partial` scorecards, prototypes/village if replaced, tests/sample.test.ts, a shorter README front page, the `break-*` test files folded into the part they test). Folding the dashboard list hides the partial runs on screen, but they still sit in evals/.

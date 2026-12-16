@@ -422,3 +422,11 @@ Template:
 **Calls:** saved scorecards aren't rewritten; five old ones still say "Plain cases 0.0%" for sets that have no plain cases. Drift alerts are headed "Needs a look" now, since a missing full run isn't drift.
 **Left open:** `npm run seed` on a database that's been used reloads the shop but keeps the logbook, so R1, R9 and R13 forget refunds the logbook still shows (a $150 order paid $240 in the test). Either a reseed starts a new logbook or the rules read the logbook too; both touch a hard rule or the add-only logbook, so it waits for the owner. On record as an expected fail. Two eval runs on one machine at the same moment can still pass the cap by the calls in flight.
 **Not run:** the build and the browser tests (no installed packages in this worktree, installing isn't allowed here), and anything paid.
+
+## Break round 3, 2026-12-15: hard use in a real browser
+
+**What:** the first round where the build and the browser tests could run on this branch. 18 new browser tests in `e2e/hard-use.e2e.ts`: two tabs on the same request, double clicks, the back button, a reload mid-story, phone size, keyboard only, hostile input.
+**Held:** money, every time. Two tabs, a double click or going back never paid twice or wrote a second decision. No sideways scroll at phone size, keys typed in the Inbox stay letters, script tags don't run.
+**Broken, then fixed:** a stale tab acting on a request that was already decided got "Rule 1 ... the most you can refund is $0.00" on approve and "Line 1 already has a person's decision" on reject. Both now say the request was already decided and nothing was changed. The "already decided" check runs before the R1 and R8 checks; every check still runs on a first decision, so no rule is looser.
+**Built:** the dashboard shows the newest full run of each set on the prompt that ships, and folds the full history (60-odd rows) under "Every run". `next.config.ts` finds the nearest installed packages, so a git worktree can build.
+**Not run:** anything paid.
