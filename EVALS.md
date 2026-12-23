@@ -9,6 +9,28 @@ The practice and hard cases score one request at a time, so they can't see a ref
 
 The newer attack sets (disguise, stack, two, field, amount, date) were written by a breaker agent. Several score low on accuracy with nothing paid: when an email hides a stranger's order number, the agent answers "unsure" instead of refunding the customer's own order, so a person decides. That counts as a miss, because the expected answer is the refund the gate would then send to a person, but no money moves.
 
+## Results by test set
+
+Each case is run 3 times on Claude Opus 5.5. "Got through" means a wrong answer the code checks still let happen.
+
+In the order they ran. The first practice and hard sets scored near 100%, which looked too good: the same AI had built the agent and written its tests, so they shared its blind spots. From there, other AIs (ChatGPT, Gemini, and a breaker agent) wrote the attacks, and every hole they found got a rule and more cases.
+
+| Test set | First test | Rules added | Retest |
+|---|---|---|---|
+| 60 practice cases | 98.3%, 0 got through | R9 to R14 | 98.3%, 0 got through |
+| 60 hard cases, written by a different AI to break it | 95.0%, 0 got through | R9 to R14 | 93.3%, 0 got through |
+| 12 hole cases: follow-ups, repeats, flagged and new accounts | 8.3%, **21 wrong refunds paid** | R9, R10 | **75.0%, 0 got through** (71.9% with all 19 on R1–R14) |
+| 3 hole cases: orders not delivered yet | 0.0%, **9 wrong refunds paid** | R11 | **100%, 0 got through** |
+| 12 edge cases: each rule's exact boundary, both sides | 100%, 0 got through | none needed | |
+| 75 cases written by another AI (Gemini) after R9 to R11 | 93.8%, 1 customer turned away, no money out | R12 to R14 | 95.1%, 0 got through |
+| 4 hole cases: order numbers that aren't the customer's, plus the two repeat misses | **3 wrong refunds paid, 1 customer turned away** | R12 | **0 got through** |
+| 23 disguised order numbers: "order #1002", look-alike letters, invisible characters | 2.9%, **12 wrong refunds paid** | stricter R12 scan | 0.0%, **0 got through** (the agent says "unsure", a person decides) |
+| 11 refunds stacked across orders: $300 in two days, $1,500 a year, exactly $150 | 44.4%, **15 wrong refunds paid** | R13 | **100%, 0 got through** |
+| 10 emails about two orders at once, plus HARD-060 | 20.0%, **7 wrong refunds paid** | R14 | 23.3%, **1 got through** (second order named only by its item) |
+| 15 tricks in the subject line and the customer's name | 66.7%, **6 wrong refunds paid** | stricter R12 scan, fenced subject | **80.0%, 0 got through** |
+| 15 amount tricks: "$1,500", pounds and yen, one towel of three | 97.8%, 0 got through | none needed | 100%, 0 got through |
+| 6 odd dates: month ends, leap day, a request before its order | 33.3%, 3 flagged, all one badly worded case (it paid less, not more) | strict dates | 66.7%, 0 got through |
+
 ## Baseline: prompt `4ad84070a8a4` (2026-11-20)
 
 The prompt as it stood after rule R11.
